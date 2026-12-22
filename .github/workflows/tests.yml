@@ -35,6 +35,10 @@ jobs:
       - name: Run the installer
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoStart
+      - name: Disk space it takes
+        shell: powershell
+        run: |
+          foreach ($d in ".venv", "$env:USERPROFILE\.cache", "$env:LOCALAPPDATA\uv", "$env:APPDATA\uv") { if (Test-Path $d) { "{0,6:n2} GB  {1}" -f ((Get-ChildItem $d -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1e9), $d } }
       - name: Unit tests
         shell: powershell
         run: |
@@ -57,3 +61,30 @@ jobs:
             e2e/Export*/**/*.txt
             e2e/Export*/**/*.mid
           if-no-files-found: ignore
+
+  # The test machines have no graphics card, so this only shows that the NVIDIA build installs and loads.
+  # Runs by hand, or with [nvidia] in the commit message.
+  nvidia:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[nvidia]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false }
+      - name: Which build does a current driver get
+        shell: powershell
+        env: { UV_CUDA_DRIVER_VERSION: "610.00" }
+        run: |
+          pip install uv
+          uv pip compile requirements.txt --python-version 3.12 --torch-backend auto --no-header --no-annotate | Select-String 'torch|cuda|nvidia'
+      - name: Install it
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoStart -NoModels -Torch cu132
+          if ($LASTEXITCODE -eq 0) { throw 'The installer accepted a CUDA build without a card.' }
+          $global:LASTEXITCODE = 0
+      - name: Load it
+        shell: powershell
+        run: |
+          .\.venv\Scripts\python.exe -c "import torch, torchaudio; print(torch.__version__, 'CUDA', torch.version.cuda, 'cuDNN', torch.backends.cudnn.version()); assert torch.version.cuda and torch.backends.cudnn.version()"
+          foreach ($d in ".venv", "$env:LOCALAPPDATA\uv") { if (Test-Path $d) { "{0,6:n2} GB  {1}" -f ((Get-ChildItem $d -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1e9), $d } }

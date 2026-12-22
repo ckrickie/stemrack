@@ -107,6 +107,20 @@ def main(argv: list[str] | None = None) -> int:
     return code
 
 
+def _fits(width: int, height: int) -> bool:
+    """Is the main screen, without the taskbar, big enough? Sizes as Windows shows them, so after its 125% or 150%."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    area, user = wintypes.RECT(), ctypes.windll.user32
+    if not user.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0):          # SPI_GETWORKAREA
+        return True
+    scale = user.GetDpiForSystem() / 96
+    return (area.right - area.left) / scale >= width and (area.bottom - area.top) / scale >= height
+
+
 def _window(url: str, server, selftest: str | None) -> int:
     import webview
 
@@ -118,7 +132,8 @@ def _window(url: str, server, selftest: str | None) -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ckrickie.Stemrack")
         except (AttributeError, OSError):
             pass
-    w = webview.create_window("Stemrack", url + ("?selftest=1" if selftest else ""), width=1440, height=900, min_size=(1040, 640), background_color="#2a3238", text_select=False)
+    w = webview.create_window("Stemrack", url + ("?selftest=1" if selftest else ""), width=1440, height=900, min_size=(1040, 640), maximized=not _fits(1440, 900),
+                              background_color="#2a3238", text_select=False)
     server.bridge.window = w
     server.bridge.selftest = selftest
     server.bridge.quit = w.destroy

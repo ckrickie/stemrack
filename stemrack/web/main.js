@@ -53,7 +53,11 @@ class App {
 
   async jobOver(j) {
     const song = this.state.songs.find(s => s.id === j.song), here = this.page?.song.id === j.song;
-    if (j.state === 'failed') { toast(j.action === 'import' ? `${song?.title || 'The song'}: ${j.error}` : j.error, null, 12); if (here) this.page.pane.progress?.(); return; }
+    if (j.state === 'failed') {
+      if (j.action !== 'import') toast(j.error, null, 12); else if (this.page) toast(`${song?.title || 'The song'}: ${j.error}`, null, 12);      // the list shows it in the row
+      if (here) this.page.pane.progress?.();
+      return;
+    }
     if (j.state !== 'done') return;
     if (j.action === 'midi' && here) { this.page.song.has_midi = true; this.page.tab('midi'); return; }
     if (j.action === 'split' && here) { await this.open(j.song); toast('Split again. Listen to the difference.'); return; }
