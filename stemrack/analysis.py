@@ -127,14 +127,15 @@ def describe(g: G.Grid | None, maps: dict, rms: np.ndarray, seconds: float) -> d
     chroma = K.fold(K.spans(act, fe))
     much = K.spans(loud, fe)[:, 0]
     much = np.clip(much / max(np.percentile(much, 90), 1e-6), 0, 1)
-    keys, evidence = K.key_path(chroma, much)
-
     half = np.unique(np.concatenate([edges, (edges[1:] + edges[:-1]) / 2])) if g is not None and g.meter == 4 else edges
     he = np.round(half * FPS)
-    hc = K.fold(K.spans(act, he))
+    hc, hl = K.fold(K.spans(act, he)), K.spans(loud, he)[:, 0]
     hb = K.fold(K.spans(maps["bass"][:, :40] * w["bass"][:, None], he))
-    hk = keys[np.clip(np.searchsorted(edges, (half[1:] + half[:-1]) / 2, side="right") - 1, 0, len(keys) - 1)]
-    cp = K.chord_path(hc, hb, K.spans(loud, he)[:, 0], hk)
+    bar_of = np.clip(np.searchsorted(edges, (half[1:] + half[:-1]) / 2, side="right") - 1, 0, len(edges) - 2)
+    votes = K.chord_votes(K.chord_path(hc, hb, hl, None), bar_of, len(edges) - 1)
+    keys, evidence = K.key_path(chroma, much, votes)
+    hk = keys[bar_of]
+    cp = K.chord_path(hc, hb, hl, hk)                    # once more, now that the key can break ties
     chords = []
     for i, c in enumerate(cp):
         name = K.chord_name(c, int(hk[i])) if c >= 0 else ""

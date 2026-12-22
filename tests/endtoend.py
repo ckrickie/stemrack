@@ -76,7 +76,8 @@ def main() -> int:
     sf.write(web / "t.wav", x, SR, subtype="PCM_16")
     subprocess.run([ffmpeg(), "-v", "error", "-y", "-i", str(web / "t.wav"), "-b:a", "256k", str(web / "Test_Artist - Known Song.mp3")], check=True)
     files = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(web)))
-    files.RequestHandlerClass.log_message = lambda *a: None
+    http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
+    files.handle_error = lambda *a: None                 # yt-dlp hangs up as soon as it has seen enough
     threading.Thread(target=files.serve_forever, daemon=True).start()
 
     env = {**os.environ, "STEMRACK_HOME": str(home)}

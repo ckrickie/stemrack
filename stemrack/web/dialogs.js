@@ -6,7 +6,7 @@ const box = document.getElementById('dialog');
 function show(title, kids, main, note) {
   const status = h('p', {}, note || '');
   const form = h('form', { onsubmit: async e => { e.preventDefault(); if (main) { main.b.disabled = true; try { await main.run(status); } catch (err) { status.textContent = err.message; } main.b.disabled = false; } } },
-    h('h2', {}, title), ...kids, h('div.end', {}, status, h('button', { type: 'button', onclick: () => box.close() }, main ? 'Cancel' : 'Close'), main && (main.b = h('button.main', {}, main.label))));
+    h('h2', {}, title), ...kids, h('div.end', {}, status, !main?.only && h('button', { type: 'button', onclick: () => box.close() }, main ? 'Cancel' : 'Close'), main && (main.b = h('button.main', {}, main.label))));
   box.replaceChildren(form);
   if (!box.open) box.showModal();
   return status;
@@ -17,6 +17,14 @@ function folderField(app, value) {
   const input = h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': 'Folder' });
   const pick = h('button', { type: 'button', onclick: async () => { try { const r = await api('POST', '/pick-folder', { start: input.value }); if (r.path) input.value = r.path; } catch (e) { toast(e.message); input.focus(); } } }, 'Browse');
   return { input, el: h('div.line', {}, input, app.state.native && pick) };
+}
+
+/** How long a split takes here, from what earlier songs took. Without a graphics card Best needs about 15 times as long as Fast. */
+function takes(app, quality, seconds) {
+  const s = app.state.speed || {}, rate = s[quality] ?? (quality === 'best' && s.device === 'cpu' && s.fast ? s.fast * 15 : null);
+  if (rate == null) return '';
+  const t = rate * seconds;
+  return t < 90 ? `about ${Math.max(5, Math.round(t / 5) * 5)} seconds` : `about ${Math.round(t / 60)} minutes`;
 }
 
 const radio = (name, value, options, onchange) => h('div.radio', { role: 'radiogroup' }, ...options.map(([v, label]) => h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => onchange?.(v) }), label)));
@@ -62,11 +70,11 @@ export function settingsDialog(app) {
     update.disabled = false;
   } }, 'Check for updates');
   const note = h('p', {}, `Stemrack ${version}${commit ? ` (${commit})` : ''}`);
-  const main = { label: 'Done', async run() { if (dir.input.value.trim() !== settings.export_dir) app.state.settings = await api('PUT', '/settings', { export_dir: dir.input.value }); box.close(); } };
+  const main = { label: 'Done', only: true, async run() { if (dir.input.value.trim() !== settings.export_dir) app.state.settings = await api('PUT', '/settings', { export_dir: dir.input.value }); box.close(); } };
   show('Settings', [
     h('div.field', {}, h('span.cap', {}, 'Export folder'), dir.el),
     h('div.field', {}, h('span.cap', {}, 'Splitting'), radio('quality', settings.quality, [['auto', 'Automatic'], ['fast', 'Fast'], ['best', 'Best']], v => save({ quality: v })),
-      h('p', {}, `${runs} Fast takes about as long as the song or less. Best is clearly cleaner, above all for guitar and piano, but without an NVIDIA card it needs several times the length of the song. Automatic picks ${gpu ? 'Best' : 'Fast'} here.`)),
+      h('p', {}, `${runs} Best is clearly cleaner, above all for guitar and piano${gpu ? '.' : ', but slow without an NVIDIA card.'} ${takes(app, 'fast', 240) ? `A 4-minute song takes ${takes(app, 'fast', 240)} with Fast${takes(app, 'best', 240) ? ` and ${takes(app, 'best', 240)} with Best` : ''}. ` : ''}Automatic picks ${gpu ? 'Best' : 'Fast'} here.`)),
     h('div.field', {}, h('span.cap', {}, 'MIDI'), radio('midi', settings.midi_engine, [['auto', 'Automatic'], ['quick', 'Quick'], ['accurate', 'Accurate']], v => save({ midi_engine: v })),
       h('p', {}, gpu ? 'Accurate finds more notes and is fast on your card, so Automatic uses it for everything.' : 'Accurate finds more notes but is slow without an NVIDIA card. Automatic uses it for vocals and bass, where it matters most, and Quick for the chords.')),
     h('div.field', {}, h('span.cap', {}, 'Version'), h('div.line', {}, update, h('button', { type: 'button', onclick: () => api('POST', '/open', { what: 'log' }).catch(e => toast(e.message)) }, 'Open log')), note),
@@ -74,7 +82,7 @@ export function settingsDialog(app) {
 }
 
 export function againDialog(app) {
-  const { song } = app.page, to = song.quality === 'best' ? 'fast' : 'best';
-  show('Split again', [h('p', {}, song.quality === 'best' ? 'This song was split with Best. Splitting it with Fast makes the stems less clean.' : `This song was split with Fast. Best separates guitar and piano much better.${app.state.device?.kind === 'cuda' ? '' : ' Without an NVIDIA card it takes several times the length of the song.'}`), h('p', {}, 'The MIDI has to be made again afterwards.')],
+  const { song } = app.page, to = song.quality === 'best' ? 'fast' : 'best', time = takes(app, to, song.info.seconds);
+  show('Split again', [h('p', {}, (to === 'fast' ? 'This song was split with Best. Splitting it with Fast makes the stems less clean.' : 'This song was split with Fast. Best separates guitar and piano much better.') + (time ? ` It takes ${time} on this PC.` : '')), h('p', {}, 'The MIDI has to be made again afterwards.')],
     { label: `Split with ${to === 'best' ? 'Best' : 'Fast'}`, async run() { await api('POST', `/songs/${song.id}/split`, { quality: to }); box.close(); await app.poll(); } });
 }

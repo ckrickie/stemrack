@@ -166,6 +166,8 @@ def main(argv: list[str]) -> int:
     if argv and argv[0] == "--fetch-models":
         fetch_models(best=True if "--best" in argv else None)
         return 0
+    if hasattr(os, "nice"):                              # on Windows the parent starts this process with low priority
+        os.nice(10)
     _out = sys.stdout
     sys.stdout = sys.stderr                              # libraries that print must not break the protocol
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

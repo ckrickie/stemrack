@@ -194,5 +194,5 @@ dialog .end { display: flex; justify-content: flex-end; gap: 8px; align-items: c
 #toasts button { background: #1c2428; color: var(--ink); padding: 5px 10px; }
 #drop { position: fixed; inset: 0; z-index: 40; background: #1f272cee; display: grid; place-items: center; pointer-events: none; }
 #drop p { font: 640 54px/1 Extra, sans-serif; }
-@media (max-width: 1240px) { .lcd .chord { display: none; } .row { grid-template-columns: 52px minmax(170px, 1.2fr) minmax(150px, 1.6fr) 54px 70px 108px 84px; gap: 12px; } .desk { grid-template-columns: 360px minmax(0, 1fr); } :root { --rail: 206px; } }
+@media (max-width: 1240px) { .lcd .chord { display: none; } .row { grid-template-columns: 52px minmax(170px, 1.2fr) minmax(150px, 1.6fr) 54px 70px 108px 84px; gap: 12px; } .desk { grid-template-columns: 360px minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

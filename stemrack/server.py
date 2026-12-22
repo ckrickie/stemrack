@@ -17,7 +17,7 @@ from fastapi import Body, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import SR, STEMS, __version__, library, media, midi, settings, updates
+from . import SR, STEMS, __version__, library, media, midi, separate, settings, updates
 from .export import export
 from .jobs import Jobs
 from .media import MediaError
@@ -129,7 +129,7 @@ def selftest(report: dict = Body(...)):
 @app.get("/api/state")
 def state():
     return {"version": __version__, "commit": _commit(), "songs": library.everything(), "jobs": jobs.snapshot(), "settings": settings.load(),
-            "choices": settings.CHOICES, "device": _gpu or None, "native": bridge.window is not None, "stems": STEMS}
+            "choices": settings.CHOICES, "device": _gpu or None, "speed": separate.speeds(), "native": bridge.window is not None, "stems": STEMS}
 
 
 _version_cache: list = []

@@ -131,7 +131,12 @@ export class SongPage {
 
   layout() {
     const { view, song: { info } } = this;
-    info.parts.forEach((p, i) => { const x = view.x(p.start), e = this.parts[i]; e.style.left = `${x}px`; e.style.width = `${Math.max(0, view.x(p.end) - x)}px`; });
+    info.parts.forEach((p, i) => {                       // only the visible stretch, so the name never scrolls away
+      const a = Math.max(0, view.x(p.start)), b = Math.min(view.width, view.x(p.end)), e = this.parts[i];
+      e.style.display = b - a < 1 ? 'none' : '';
+      e.style.left = `${a}px`;
+      e.style.width = `${b - a}px`;
+    });
     this.drawRuler();
     this.pane?.redraw();
     this.drawLoop();

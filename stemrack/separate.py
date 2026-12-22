@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import time
 from pathlib import Path
 
 import numpy as np
 
 from . import SR, STEMS
+from .paths import data_dir
 
 log = logging.getLogger("stemrack")
 MODELS = {"fast": "htdemucs_6s", "best": "bs_roformer_sw"}
@@ -52,7 +55,7 @@ def split(mix: np.ndarray, quality: str, device: str, folder: Path, on_progress=
     sep = Separator(MODELS[quality], device=device, custom_kernels=False)      # no compiler needed, same result
     out = np.lib.format.open_memmap(folder / "stems.npy", mode="w+", dtype=np.float32, shape=(len(STEMS), n, 2))
     spans = blocks(n, BLOCK_S * SR, int(FADE_S * SR))
-    done = 0.0
+    done, began = 0.0, time.time()
 
     for i, (a, b) in enumerate(spans):
         share = (b - a) / sum(q - p for p, q in spans)
@@ -72,7 +75,25 @@ def split(mix: np.ndarray, quality: str, device: str, folder: Path, on_progress=
             out[k, a + fade:b] = y[fade:b - a]
         done += share
         on_progress(done)
+    note_speed(quality, device, (time.time() - began) / (n / SR))
     return out
+
+
+def speeds() -> dict:
+    """Measured on this computer: {"fast": seconds of work per second of music, "best": ..., "device": ...}."""
+    try:
+        return json.loads((data_dir() / "speed.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def note_speed(quality: str, device: str, rate: float) -> None:
+    s = speeds()
+    s = {**(s if s.get("device") == device else {}), "device": device, quality: round(rate, 4)}
+    try:
+        (data_dir() / "speed.json").write_text(json.dumps(s), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def write_flac(folder: Path, stems: np.ndarray, mix: np.ndarray) -> float:

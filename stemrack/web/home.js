@@ -65,7 +65,7 @@ export class Home {
     const retry = async e => { e.stopPropagation(); try { await api('POST', `/songs/${s.id}/retry`); await this.app.poll(); } catch (err) { toast(err.message); } };
     return h('div.row', { 'data-id': s.id, role: 'button', tabindex: ready ? '0' : null, style: ready ? {} : { cursor: 'default' }, onclick: open, onkeydown: e => e.key === 'Enter' && e.target === e.currentTarget && open() },
       h('div.art', { style: s.cover ? { 'background-image': `url(/api/songs/${s.id}/cover)` } : {} }),
-      h('div.who', {}, h('b', {}, s.title), h('span', {}, s.artist || '\u00a0')),
+      h('div.who', {}, h('b', {}, s.title), s.artist && h('span', {}, s.artist)),
       ...(ready ? [h('canvas', { title: 'Loudness of the six stems over the song' }), h('div.num.len', {}, clock(s.seconds)), h('div.num', {}, tempo(s.bpm), h('small', {}, 'BPM')), h('div', {}, s.key, h('small', { style: { color: 'var(--fog)', 'margin-left': '7px' } }, s.camelot))]
         : failed ? [h('div.work.bad', {}, h('span', { style: { flex: 1, overflow: 'hidden' } }, s.error || 'This song could not be finished.'), h('button', { onclick: retry }, 'Try again'))]
           : [h('div.work', {}, h('div.bar', {}, h('b', { style: { width: '0' } })), h('span.txt', {}, 'Starting'))]),

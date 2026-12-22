@@ -218,6 +218,8 @@ export class Player {
       this._want(k + 2);
       if (loop) this._want(Math.floor(loop[0] / PIECE));
       if (!this.cache.has(k)) { this._want(k); break; }
+      const rest = (k + 1) * PIECE - this.next;        // do not start on the last crumbs of a piece before the next one is here
+      if (!this.when && rest < SR && (k + 1) * PIECE < this.total && !this.cache.has(k + 1)) break;
       if (this.when < now + 0.03) {                    // first piece, or the disk was too slow
         this.when = (Math.ceil(now * SR) + Math.round(0.05 * SR)) / SR;
         this.gate.gain.cancelScheduledValues(now);
