@@ -1,0 +1,80 @@
+// Export and settings.
+import { h, api, toast } from './ui.js';
+
+const box = document.getElementById('dialog');
+
+function show(title, kids, main, note) {
+  const status = h('p', {}, note || '');
+  const form = h('form', { onsubmit: async e => { e.preventDefault(); if (main) { main.b.disabled = true; try { await main.run(status); } catch (err) { status.textContent = err.message; } main.b.disabled = false; } } },
+    h('h2', {}, title), ...kids, h('div.end', {}, status, h('button', { type: 'button', onclick: () => box.close() }, main ? 'Cancel' : 'Close'), main && (main.b = h('button.main', {}, main.label))));
+  box.replaceChildren(form);
+  if (!box.open) box.showModal();
+  return status;
+}
+box.addEventListener('click', e => { if (e.target === box) box.close(); });
+
+function folderField(app, value) {
+  const input = h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': 'Folder' });
+  const pick = h('button', { type: 'button', onclick: async () => { try { const r = await api('POST', '/pick-folder', { start: input.value }); if (r.path) input.value = r.path; } catch (e) { toast(e.message); input.focus(); } } }, 'Browse');
+  return { input, el: h('div.line', {}, input, app.state.native && pick) };
+}
+
+const radio = (name, value, options, onchange) => h('div.radio', { role: 'radiogroup' }, ...options.map(([v, label]) => h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => onchange?.(v) }), label)));
+
+export function exportDialog(app) {
+  const { settings } = app.state, { song } = app.page, hasMidi = song.has_midi;
+  const dir = folderField(app, settings.export_dir);
+  const stems = h('input', { type: 'checkbox', checked: true }), notes = h('input', { type: 'checkbox', checked: hasMidi, disabled: !hasMidi }), align = h('input', { type: 'checkbox', checked: settings.align_to_bars && !!song.info.grid, disabled: !song.info.grid });
+  const fmt = h('select', { 'aria-label': 'Audio format' }, ...[['wav', 'WAV'], ['flac', 'FLAC'], ['mp3', 'MP3 320k']].map(([v, l]) => h('option', { value: v, selected: v === settings.audio_format }, l)));
+  const main = {
+    label: 'Export',
+    async run(status) {
+      if (!stems.checked && !notes.checked) throw new Error('Pick stems, MIDI or both.');
+      status.textContent = 'Writing files';
+      const r = await api('POST', `/songs/${song.id}/export`, { export_dir: dir.input.value, stems: stems.checked, midi: notes.checked, audio_format: fmt.value, align_to_bars: align.checked, quantize: settings.quantize });
+      box.close();
+      await app.poll();
+      toast(`Exported ${r.files.length} files.`, { label: 'Open folder', run: () => api('POST', '/open', { what: r.folder }).catch(e => toast(e.message)) }, 14);
+    },
+  };
+  show('Export', [
+    h('div.field', {}, h('span.cap', {}, 'Folder'), dir.el, h('p', {}, 'Every song gets its own folder in there, named with BPM and key.')),
+    h('div.field', {}, h('span.cap', {}, 'What'),
+      h('div.line', {}, h('label.check', { style: { flex: 1 } }, stems, h('span', {}, 'Stems, one audio file each')), fmt),
+      h('label.check', {}, notes, h('span', {}, 'MIDI, one file with all tracks and one per stem', !hasMidi && h('small', {}, 'Not made yet. Open the MIDI tab and press Convert to MIDI first.'))),
+      h('label.check', {}, align, h('span', {}, 'Line everything up with bar 1', h('small', {}, 'Adds a moment of silence in front so the first downbeat sits on a bar line. Audio and MIDI then fit together in FL Studio.')))),
+  ], main);
+}
+
+export function settingsDialog(app) {
+  const { settings, device, version, commit } = app.state;
+  const save = async change => { try { app.state.settings = await api('PUT', '/settings', change); } catch (e) { toast(e.message); } };
+  const dir = folderField(app, settings.export_dir);
+  const gpu = device?.kind === 'cuda';
+  const runs = !device ? 'Looking for a graphics card' : gpu ? `Runs on your ${device.name}.` : device.kind === 'mps' ? 'Runs on the Apple GPU.' : 'Runs on the processor. No NVIDIA card was found.';
+  const update = h('button', { type: 'button', onclick: async () => {
+    update.disabled = true;
+    note.textContent = 'Checking GitHub';
+    try {
+      const r = await api('POST', '/update');
+      note.textContent = r.message + (r.restart ? (app.state.native ? ' Restarting.' : ' Close Stemrack and start it again.') : '');
+    } catch (e) { note.textContent = e.message; }
+    update.disabled = false;
+  } }, 'Check for updates');
+  const note = h('p', {}, `Stemrack ${version}${commit ? ` (${commit})` : ''}`);
+  const main = { label: 'Done', async run() { if (dir.input.value.trim() !== settings.export_dir) app.state.settings = await api('PUT', '/settings', { export_dir: dir.input.value }); box.close(); } };
+  show('Settings', [
+    h('div.field', {}, h('span.cap', {}, 'Export folder'), dir.el),
+    h('div.field', {}, h('span.cap', {}, 'Splitting'), radio('quality', settings.quality, [['auto', 'Automatic'], ['fast', 'Fast'], ['best', 'Best']], v => save({ quality: v })),
+      h('p', {}, `${runs} Fast takes about as long as the song or less. Best is clearly cleaner, above all for guitar and piano, but without an NVIDIA card it needs several times the length of the song. Automatic picks ${gpu ? 'Best' : 'Fast'} here.`)),
+    h('div.field', {}, h('span.cap', {}, 'MIDI'), radio('midi', settings.midi_engine, [['auto', 'Automatic'], ['quick', 'Quick'], ['accurate', 'Accurate']], v => save({ midi_engine: v })),
+      h('p', {}, gpu ? 'Accurate finds more notes and is fast on your card, so Automatic uses it for everything.' : 'Accurate finds more notes but is slow without an NVIDIA card. Automatic uses it for vocals and bass, where it matters most, and Quick for the chords.')),
+    h('div.field', {}, h('span.cap', {}, 'Version'), h('div.line', {}, update, h('button', { type: 'button', onclick: () => api('POST', '/open', { what: 'log' }).catch(e => toast(e.message)) }, 'Open log')), note),
+  ], main);
+}
+
+export function againDialog(app) {
+  const { song } = app.page, to = song.quality === 'best' ? 'fast' : 'best';
+  show('Split again', [h('p', {}, song.quality === 'best' ? 'This song was split with Best. Splitting it with Fast makes the stems less clean.' : `This song was split with Fast. Best separates guitar and piano much better.${app.state.device?.kind === 'cuda' ? '' : ' Without an NVIDIA card it takes several times the length of the song.'}`), h('p', {}, 'The MIDI has to be made again afterwards.')],
+    { label: `Split with ${to === 'best' ? 'Best' : 'Fast'}`, async run() { await api('POST', `/songs/${song.id}/split`, { quality: to }); box.close(); await app.poll(); } });
+}

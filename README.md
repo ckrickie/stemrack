@@ -1,0 +1,75 @@
+# Stemrack
+
+Paste a YouTube link or drop an MP3. Stemrack splits the song into six tracks, shows key and BPM for every part of it, and
+turns it into MIDI you can look at like a project in FL Studio and export to any folder. Everything runs on your own PC.
+
+## Install (Windows 10 or 11)
+
+```powershell
+git clone https://github.com/ckrickie/stemrack.git $env:USERPROFILE\stemrack
+powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\stemrack\install.ps1
+```
+
+The installer brings its own Python, picks the PyTorch build that works with your graphics card (NVIDIA or processor), downloads
+the sound models and puts a shortcut on the desktop. With an NVIDIA card plan about 8 GB of disk space, without one about 3 GB.
+
+Updates: Settings, *Check for updates*. One click gets the newest version and the newest YouTube downloader and restarts.
+
+## Use
+
+| | |
+|---|---|
+| **Add a song** | Paste a link anywhere (Ctrl+V), drop files, or *Choose file*. Several files queue up. |
+| **Mix** | The header of a track is its fader and its meter: drag it sideways. The waveform grows and shrinks with it. *M* mutes, *S* solos. |
+| **Parts** | Every part shows its key, BPM and which stems play. Shift+click loops one, double-click renames it. Changes of key or tempo stand out. |
+| **Tempo wrong by half?** | ×2 and ÷2 next to the BPM. |
+| **MIDI** | *Convert to MIDI*, then playlist, channel rack and piano roll. *Stems / MIDI / Both* switches what you hear. |
+| **Export** | Pick a folder. You get stems, one MIDI file with everything, one per stem, and a text sheet with keys, tempos and chords. |
+
+Keys: Space play, 1 to 6 solo, Shift+1 to 6 mute, L loop, O original, arrow keys one bar, wheel zoom, Shift+wheel scroll.
+
+### Into FL Studio
+
+1. Set the project to the BPM in the folder name.
+2. *File > Import > MIDI file*, choose `... - all tracks.mid`, tick *Create one channel per track*, leave *Realign events* **off**.
+3. Drag the stems into the playlist at bar 1.
+
+Stems and MIDI start at the same bar line, with the first downbeat on a bar, so they line up without nudging.
+
+## What it does well and what not
+
+- **Tempo and key.** On songs with a known grid the tempo is exact and bar lines are within 4 ms, at 200 BPM too. A key and its
+  relative (A minor and C major) are easy to mix up; hover a part to see the second guess.
+- **Part names are guesses** from what plays and how loud. The borders are reliable, "Chorus" may not be.
+- **Splitting.** *Fast* is good for vocals, drums and bass, mediocre for guitar and piano. *Best* is clearly better there and
+  needs an NVIDIA card to be quick.
+- **MIDI.** Drums, bass and vocal lines come out well. Dense chords and distorted sounds give you a sketch with wrong notes in it.
+- **YouTube** changes often. When a download fails, check for updates first.
+
+## How it works
+
+| Step | Tool | Licence |
+|---|---|---|
+| Download | [yt-dlp](https://github.com/yt-dlp/yt-dlp) with Deno | Unlicense, MIT |
+| Split, fast | HTDemucs 6s through [unblend](https://github.com/Ryan5453/unblend) | code MIT, weights without a licence |
+| Split, best | BS-RoFormer SW through unblend | code MIT, weights without a licence |
+| Beats | [Beat This!](https://github.com/CPJKU/beat_this), then straight-line fits for an exact grid | MIT |
+| Pitch, quick notes | [Basic Pitch](https://github.com/spotify/basic-pitch) network, own decoder | Apache-2.0 |
+| Accurate notes, drums | [Dettato](https://pypi.org/project/dettato/) | Apache-2.0 |
+| Key, chords, parts | own code in `tonality.py` and `sections.py` | MIT |
+
+The app is a small local server (`127.0.0.1` only) with a web page in its own window. Heavy work runs in a separate process, so
+graphics memory is free again as soon as a song is done. Songs live in `%LOCALAPPDATA%\Stemrack`, about 25 MB per minute of music.
+
+The weights of the two separation models come without any licence. They are fine for playing around at home; they are not part of
+this repository and nothing here gives you rights to them. Only download songs you may download.
+
+## Development
+
+```powershell
+.venv\Scripts\python -m stemrack --browser      # in the normal browser
+.venv\Scripts\python -m pytest tests            # without models, seconds
+.venv\Scripts\python tests\endtoend.py out      # everything on a generated song
+```
+
+GitHub runs the installer, all tests and the real window on Windows for every change of the code.

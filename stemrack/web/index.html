@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stemrack</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <button id="songs" class="ghost" hidden>Songs</button>
+  <form id="add">
+    <input id="link" type="text" autocomplete="off" spellcheck="false" aria-label="YouTube link" placeholder="Paste a YouTube link, or drop an MP3 anywhere">
+    <button type="button" id="browse">Choose file</button>
+    <button id="split" class="main">Split</button>
+  </form>
+  <button id="busy" class="ghost" hidden></button>
+  <button id="settings" class="ghost">Settings</button>
+  <input id="file" type="file" accept="audio/*,video/*,.mp3,.wav,.flac,.m4a,.ogg,.opus" multiple hidden>
+</header>
+<main id="page"></main>
+<footer id="transport" hidden></footer>
+<div id="drop" hidden><p>Drop it to split it</p></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>

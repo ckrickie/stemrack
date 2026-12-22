@@ -1,0 +1,117 @@
+"""Six-stem separation with unblend: HTDemucs 6s (fast) or BS-RoFormer SW (best)."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+import numpy as np
+
+from . import SR, STEMS
+
+log = logging.getLogger("stemrack")
+MODELS = {"fast": "htdemucs_6s", "best": "bs_roformer_sw"}
+BLOCK_S = 360          # longer songs are split in blocks so memory stays flat
+FADE_S = 2.0
+
+
+def pick_device() -> str:
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def pick_quality(setting: str, device: str) -> str:
+    return setting if setting in MODELS else ("best" if device == "cuda" else "fast")
+
+
+def blocks(n: int, size: int, fade: int) -> list[tuple[int, int]]:
+    """[start, end) spans covering n samples, neighbours overlapping by fade, no tiny last block."""
+    if n <= size + size // 3:
+        return [(0, n)]
+    out, a = [], 0
+    while True:
+        b = a + size
+        if n - b < size // 3:
+            out.append((a, n))
+            return out
+        out.append((a, b))
+        a = b - fade
+
+
+def split(mix: np.ndarray, quality: str, device: str, folder: Path, on_progress=lambda p: None) -> np.ndarray:
+    """mix (n, 2) float32 -> memory-mapped (6, n, 2) float32 in STEMS order, same scale as the mix."""
+    import torch
+    from unblend import Separator
+
+    n = len(mix)
+    sep = Separator(MODELS[quality], device=device, custom_kernels=False)      # no compiler needed, same result
+    out = np.lib.format.open_memmap(folder / "stems.npy", mode="w+", dtype=np.float32, shape=(len(STEMS), n, 2))
+    spans = blocks(n, BLOCK_S * SR, int(FADE_S * SR))
+    done = 0.0
+
+    for i, (a, b) in enumerate(spans):
+        share = (b - a) / sum(q - p for p, q in spans)
+
+        def progress(kind, d, base=done, share=share):
+            total = d.get("total_chunks") or 0
+            if kind == "chunk_complete" and total:
+                on_progress(base + share * d["completed_chunks"] / total)
+
+        r = sep.separate((torch.from_numpy(np.array(mix[a:b].T, np.float32)), SR), shifts=0, split_overlap=0.25, progress_callback=progress)
+        fade = int(FADE_S * SR) if i else 0
+        ramp = np.linspace(0, 1, fade, dtype=np.float32)[:, None]
+        for k, name in enumerate(STEMS):
+            y = r.sources[name].float().cpu().numpy().T
+            if fade:
+                out[k, a:a + fade] = out[k, a:a + fade] * (1 - ramp) + y[:fade] * ramp
+            out[k, a + fade:b] = y[fade:b - a]
+        done += share
+        on_progress(done)
+    return out
+
+
+def write_flac(folder: Path, stems: np.ndarray, mix: np.ndarray) -> float:
+    """Stems and mix as 16-bit FLAC. One common gain when anything would clip, so the balance and the sum stay right.
+    Returns that gain (1.0 = untouched)."""
+    import soundfile as sf
+
+    peak = max(float(np.abs(mix).max()), *(float(np.abs(s).max()) for s in stems))
+    gain = 1.0 if peak <= 0.999 else 0.999 / peak
+    for name, x in [*zip(STEMS, stems), ("mix", mix)]:
+        with sf.SoundFile(folder / f"{name}.flac", "w", SR, 2, "PCM_16", format="FLAC") as f:
+            for i in range(0, len(x), SR * 20):
+                f.write(np.asarray(x[i:i + SR * 20]) * gain)
+    return gain
+
+
+PEAK_HOP = SR // 100    # 10 ms per waveform bin
+
+
+def waveform(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(n, 2) -> peak and RMS per 10 ms, square-root companded to uint8 (so quiet parts keep detail)."""
+    bins = -(-len(x) // PEAK_HOP)
+    pk, rms = np.zeros(bins, np.float32), np.zeros(bins, np.float32)
+    step = PEAK_HOP * 4096
+    for i in range(0, len(x), step):
+        y = np.asarray(x[i:i + step])
+        if len(y) % PEAK_HOP:
+            y = np.pad(y, ((0, PEAK_HOP - len(y) % PEAK_HOP), (0, 0)))
+        z = y.reshape(-1, PEAK_HOP, 2)
+        a = i // PEAK_HOP
+        pk[a:a + len(z)] = np.abs(z).max((1, 2))
+        rms[a:a + len(z)] = np.sqrt((z * z).mean((1, 2)))
+    to8 = lambda v: np.round(255 * np.sqrt(np.clip(v, 0, 1))).astype(np.uint8)
+    return to8(pk), to8(rms)
+
+
+def write_peaks(folder: Path, stems: np.ndarray, gain: float) -> None:
+    """peaks.bin: for every stem its peak row, then its RMS row (uint8)."""
+    with open(folder / "peaks.bin", "wb") as f:
+        for s in stems:
+            for row in waveform(s):
+                f.write((row if gain == 1 else np.round(row * np.sqrt(gain)).astype(np.uint8)).tobytes())
