@@ -90,6 +90,7 @@ class App {
       $('page').replaceChildren(this.page.el);
       $('transport').hidden = $('songs').hidden = false;
       document.title = `${song.title} - Stemrack`;
+      this.clockText = this.barText = null;
       this.drawTransport();
     } catch (e) { toast(e.message); }
   }

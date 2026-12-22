@@ -5,6 +5,18 @@ import { Midi } from './midi.js';
 
 const QUALITY = { fast: 'Fast', best: 'Best' };
 
+/** The chords a part goes round in: one turn when they repeat, otherwise all of them. */
+function turn(chords, part) {
+  const names = chords.filter(q => q.name && Math.min(q.end, part.end) - Math.max(q.start, part.start) > 0.5).map(q => q.name);
+  const plain = n => n.replace(/(maj7|m7|7|sus4)$/, x => (x === 'm7' ? 'm' : ''));
+  for (let p = 1; p <= 8 && 2 * p <= names.length; p++) {
+    let same = 0;
+    for (let i = p; i < names.length; i++) same += plain(names[i]) === plain(names[i - p]);
+    if (same >= 0.6 * (names.length - p)) return names.slice(0, p);
+  }
+  return names;
+}
+
 export class SongPage {
   constructor(app, song, peaks) {
     this.app = app;
@@ -65,6 +77,7 @@ export class SongPage {
   buildParts() {
     const { info } = this.song;
     const main = info.grid?.bpm;
+    this.loops = info.parts.map(p => turn(info.chords, p));
     this.parts = info.parts.map((p, i) => {
       const moved = i > 0 && info.parts[i - 1].key !== p.key, sped = p.bpm != null && Math.abs(p.bpm - main) > 0.5;
       const line = h('span', {}, h(moved ? 'em' : 'span', {}, p.key), p.bpm != null && [', ', h(sped ? 'em' : 'span', {}, `${tempo(p.bpm)} BPM`)], p.bars ? `, ${p.bars} bars` : '');
@@ -173,18 +186,27 @@ export class SongPage {
       });
     }
     c.font = '500 15px Semi';
+    const { chords, parts } = this.song.info, seen = chords.filter(q => q.name && view.x(q.end) > 0 && view.x(q.start) < W), wide = q => c.measureText(q.name).width + 9;
+    if (seen.filter(q => view.x(q.end) - view.x(q.start) > wide(q)).length < 0.75 * seen.length) {      // too far out for single chords: what every part plays
+      parts.forEach((p, i) => {
+        const x = Math.max(0, view.x(p.start)), y = view.x(p.end) - 10;
+        if (y < x || x > W) return;
+        let text = '';
+        for (const n of this.loops[i]) { const more = text ? `${text}  ${n}` : n; if (x + 8 + c.measureText(more).width > y) break; text = more; }
+        c.fillStyle = FOG;
+        c.fillText(text, x + 8, 31);
+      });
+      return;
+    }
     let free = -1;
-    for (const q of this.song.info.chords) {
-      if (!q.name) continue;
-      const x = view.x(q.start), y = view.x(q.end);
-      if (y < 0 || x > W) continue;
-      const w = c.measureText(q.name).width;
-      if (y - x < w + 4 || x < free) continue;
+    for (const q of seen) {
+      const x = view.x(q.start), w = wide(q);
+      if (view.x(q.end) - x < w - 5 || x < free) continue;
       c.fillStyle = EDGE;
       c.fillRect(Math.round(x), 22, 1, 18);
       c.fillStyle = INK;
       c.fillText(q.name, Math.max(2, x + 5), 31);
-      free = x + w + 5;
+      free = x + w;
     }
   }
 

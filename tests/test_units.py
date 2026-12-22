@@ -111,6 +111,16 @@ def test_key_and_modulation():
     assert abs(names.index("Bb minor") - 24) <= 1
 
 
+@pytest.mark.parametrize("song, key", [(["Am", "F", "Dm", "E"], "A minor"), (["Ab", "Db", "Bbm", "Eb"], "Ab major"), (["C", "G", "Am", "F"], "C major"), (["Em", "C", "Am", "B"], "E minor")])
+def test_chords_decide_between_neighbouring_keys(song, key):
+    """Am F Dm E has as many notes of D minor as of A minor. The E major chord settles it."""
+    song = song * 6
+    c, n = chroma_of(song), len(song)
+    chords = tonality.chord_path(c, np.zeros_like(c), np.ones(n), None)
+    path, _ = tonality.key_path(c, np.ones(n), tonality.chord_votes(chords, np.arange(n), n))
+    assert {tonality.key_name(k) for k in path} == {key}
+
+
 def test_camelot():
     assert tonality.camelot(tonality.key_index("A minor")) == "8A"
     assert tonality.camelot(tonality.key_index("C major")) == "8B"
@@ -336,3 +346,24 @@ def test_waveform_and_loudness():
     assert len(pk) == 400 and pk[50] == 0 and abs((pk[200] / 255) ** 2 - 0.25) < 0.01 and abs((rms[200] / 255) ** 2 - 0.1768) < 0.01
     assert abs(analysis.loudness(x) - (-12.04)) < 0.6
     assert json.dumps(transcribe.present(np.tile(rms, (6, 1)).astype(np.float32)))
+
+
+def test_best_falls_back_to_fast_only_when_automatic(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from stemrack import separate
+
+    used = []
+
+    def split(mix, quality, *a):
+        used.append(quality)
+        if quality == "best":
+            raise RuntimeError("CUDA out of memory. Tried to allocate 2.00 GiB")
+        return "stems"
+
+    monkeypatch.setattr(separate, "split", split)
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=SimpleNamespace(empty_cache=lambda: None)))
+    assert separate.split_auto(None, "auto", "cuda", tmp_path) == ("stems", "fast") and used == ["best", "fast"]
+    with pytest.raises(RuntimeError):
+        separate.split_auto(None, "best", "cuda", tmp_path)
+    assert separate.split_auto(None, "auto", "cpu", tmp_path) == ("stems", "fast")

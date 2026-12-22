@@ -107,18 +107,22 @@ def main(argv: list[str] | None = None) -> int:
     return code
 
 
-def _fits(width: int, height: int) -> bool:
-    """Is the main screen, without the taskbar, big enough? Sizes as Windows shows them, so after its 125% or 150%."""
+def _place(width: int, height: int) -> dict:
+    """Centred on the main screen without the taskbar, or filling it where it is too small. Left alone, Windows puts every new
+    window a bit lower, until the play button is behind the taskbar."""
     if sys.platform != "win32":
-        return True
+        return {}
     import ctypes
     from ctypes import wintypes
 
     area, user = wintypes.RECT(), ctypes.windll.user32
     if not user.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0):          # SPI_GETWORKAREA
-        return True
-    scale = user.GetDpiForSystem() / 96
-    return (area.right - area.left) / scale >= width and (area.bottom - area.top) / scale >= height
+        return {}
+    scale = user.GetDpiForSystem() / 96                  # sizes as Windows shows them, so after its 125% or 150%
+    free_w, free_h = (area.right - area.left) / scale - width, (area.bottom - area.top) / scale - height
+    if free_w < 0 or free_h < 0:
+        return {"maximized": True}
+    return {"x": int(area.left / scale + free_w / 2), "y": int(area.top / scale + free_h / 2)}
 
 
 def _window(url: str, server, selftest: str | None) -> int:
@@ -132,8 +136,8 @@ def _window(url: str, server, selftest: str | None) -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ckrickie.Stemrack")
         except (AttributeError, OSError):
             pass
-    w = webview.create_window("Stemrack", url + ("?selftest=1" if selftest else ""), width=1440, height=900, min_size=(1040, 640), maximized=not _fits(1440, 900),
-                              background_color="#2a3238", text_select=False)
+    w = webview.create_window("Stemrack", url + ("?selftest=1" if selftest else ""), width=1440, height=900, min_size=(1040, 640), background_color="#2a3238",
+                              text_select=False, **_place(1440, 900))
     server.bridge.window = w
     server.bridge.selftest = selftest
     server.bridge.quit = w.destroy

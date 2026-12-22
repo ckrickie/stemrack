@@ -81,10 +81,9 @@ def do_split(song: dict, folder: Path, opts: dict, start: float = 0.02) -> None:
     mix = decode(source_file(folder) or Path("missing"))
     threads()
     device = separate.pick_device()
-    quality = separate.pick_quality(opts.get("quality", "auto"), device)
     split_to = 0.8 if device != "cuda" else 0.65
     stage = Stage(start + 0.02, split_to, "Loading the separation model" + ("" if opts.get("warm") else " (downloads it the first time)"))
-    stems = separate.split(mix, quality, device, folder, lambda p: stage(p, "Splitting into 6 stems"))
+    stems, quality = separate.split_auto(mix, opts.get("quality", "auto"), device, folder, lambda p: stage(p, "Splitting into 6 stems"))
     Stage(split_to, split_to + 0.03, "Saving the stems")
     gain = separate.write_flac(folder, stems, mix)
     separate.write_peaks(folder, stems, gain)

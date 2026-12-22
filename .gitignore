@@ -5,3 +5,4 @@ __pycache__/
 *.log
 /songs/
 /out/
+.uv-cache/

@@ -79,6 +79,26 @@ def split(mix: np.ndarray, quality: str, device: str, folder: Path, on_progress=
     return out
 
 
+def split_auto(mix: np.ndarray, setting: str, device: str, folder: Path, on_progress=lambda p: None) -> tuple[np.ndarray, str]:
+    """split() with the quality the setting means. When Automatic chose Best and the graphics card is too full for it, Fast
+    does the job. -> (stems, quality used)"""
+    quality = pick_quality(setting, device)
+    try:
+        return split(mix, quality, device, folder, on_progress), quality
+    except RuntimeError as e:                            # torch raises out of memory as a RuntimeError
+        if quality != "best" or setting == "best" or "out of memory" not in str(e).lower():
+            raise
+        log.warning("Best does not fit on the graphics card, using Fast: %s", e)
+    import gc
+
+    gc.collect()
+    if device == "cuda":
+        import torch
+
+        torch.cuda.empty_cache()
+    return split(mix, "fast", device, folder, on_progress), "fast"
+
+
 def speeds() -> dict:
     """Measured on this computer: {"fast": seconds of work per second of music, "best": ..., "device": ...}."""
     try:

@@ -11,7 +11,8 @@ powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\stemrack\install.ps1
 ```
 
 The installer brings its own Python, picks the PyTorch build that works with your graphics card (NVIDIA or processor), downloads
-the sound models and puts a shortcut on the desktop. With an NVIDIA card plan about 8 GB of disk space, without one about 3 GB.
+the sound models and puts a shortcut on the desktop. With an NVIDIA card it takes about 5 GB of disk space (8 GB while installing),
+without one about 1.5 GB (3 GB while installing).
 
 Updates: Settings, *Check for updates*. One click gets the newest version and the newest YouTube downloader and restarts.
 

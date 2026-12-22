@@ -9,6 +9,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+$env:UV_CACHE_DIR = "$PSScriptRoot\.uv-cache"      # downloads: kept when something fails, so the next try continues, and deleted at the end
 
 function Say([string]$Text) { Write-Host ''; Write-Host $Text -ForegroundColor Cyan }
 function Find-Uv {
@@ -68,6 +69,7 @@ foreach ($b in $builds) {
 }
 if (-not $done) { throw 'No PyTorch build could be installed. Run the script again, or with -Torch cpu.' }
 Set-Content -Path "$PSScriptRoot\.venv\torch-build.txt" -Value $done -Encoding ascii
+& $py -m uv cache clean --quiet
 
 # 4. Models
 if (-not $NoModels) {

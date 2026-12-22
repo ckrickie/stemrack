@@ -56,6 +56,8 @@ Copy-Item (Get-ChildItem "$env:STEMRACK_HOME\songs\*\source.mp3" | Select-Object
 Set-Clipboard -Path $mp3
 $null = [Win.Mouse]::SetForegroundWindow([IntPtr]$main.Current.NativeWindowHandle)
 $box = $main.Current.BoundingRectangle
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+if ($box.Bottom -gt $area.Bottom + 10 -or $box.Right -gt $area.Right + 10) { Picture 'place'; throw "The window hangs over the edge: $box in $area" }
 $null = [Win.Mouse]::SetCursorPos([int]($box.Left + $box.Width / 2), [int]($box.Top + $box.Height * 0.8))
 [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 Start-Sleep 1
@@ -77,7 +79,6 @@ if (-not $dialog) { $dialog = Until 5 { $UI::RootElement.FindFirst($scope::Child
 Start-Sleep 2
 Picture 'folder'
 if (-not $dialog) { Log-Tail; throw 'The folder dialog did not open.' }
-$dialog.SetFocus()
 [System.Windows.Forms.SendKeys]::SendWait($want + '{ENTER}')
 $null = Wait-Job $job -Timeout 15
 if ($job.State -eq 'Running') { Picture 'folder2'; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); $null = Wait-Job $job -Timeout 15 }

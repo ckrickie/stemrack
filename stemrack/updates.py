@@ -8,6 +8,7 @@ outside this folder and are never touched. Same rules as Clipper's updater.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -101,12 +102,14 @@ def uv(*args: str, timeout: int = 1800) -> str | None:
     """Run the uv that lives in this environment. Returns the last error line, or None when it worked."""
     from .jobs import console_python
 
+    cache = ROOT / ".uv-cache"                           # as in install.ps1: gigabytes of downloads do not stay behind
     try:
         r = subprocess.run([console_python(), "-m", "uv", "pip", *args, "--python", console_python()], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", stdin=subprocess.DEVNULL, timeout=timeout, creationflags=NO_WINDOW)
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=timeout, creationflags=NO_WINDOW, env={**os.environ, "UV_CACHE_DIR": str(cache)})
     except (OSError, subprocess.TimeoutExpired) as e:
         return str(e)
     if r.returncode == 0:
+        shutil.rmtree(cache, ignore_errors=True)
         return None
     lines = [x for x in (r.stderr or r.stdout or "").strip().splitlines() if x.strip()]
     return lines[-1] if lines else "uv failed"
