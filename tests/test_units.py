@@ -286,6 +286,20 @@ def test_export_writes_aligned_files(tmp_path, fmt):
     assert "120 BPM" in text and "Chorus" in text and "bar 2" in text
 
 
+def test_export_of_what_is_heard(tmp_path):
+    s = fake_song()
+    src = library.folder(s["id"])
+    out = export.export(s["id"], str(tmp_path), False, False, "wav", "1/16", False, gains={k: 0.0 if k == "vocals" else 1.0 for k in STEMS})
+    x, _ = sf.read(out / "S\u00f6ng 1 - Instrumental.wav", dtype="float32")
+    want = sum(sf.read(src / f"{k}.flac", dtype="float32")[0] for k in STEMS if k != "vocals")
+    want *= min(1, 0.985 / np.abs(want).max())
+    assert x.shape == want.shape and np.abs(x - want).max() < 2e-4 and not (out / "Stems").exists()
+    loud = export.export(s["id"], str(tmp_path), False, False, "wav", "1/16", False, gains=dict.fromkeys(STEMS, 4.0))
+    y, _ = sf.read(loud / "S\u00f6ng 1 - Mix.wav", dtype="float32")
+    assert 0.9 < np.abs(y).max() < 0.99, "turned down as a whole, not cut off"
+    assert export.mix_name({"vocals": 1.0, "bass": 0.0}) == "Acapella"
+
+
 def test_song_ids_cannot_leave_the_library():
     for bad in ("..", "../../etc", "abc", "A" * 12, ""):
         with pytest.raises(KeyError):

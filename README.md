@@ -1,10 +1,14 @@
-# Stemrack
+# Stemrack: free stem player and stem splitter for Windows
 
-Paste a YouTube link or drop an MP3. Stemrack splits the song into six tracks, shows key and BPM for every part of it, and
-turns it into MIDI you can look at like a project in FL Studio and export to any folder. Everything runs on your own PC.
+Stemrack is an open-source **stem player** that splits any song into six tracks: vocals, drums, bass, guitar, piano and the rest.
+Paste a YouTube link or drop an MP3, then play, mute, solo and mix every stem on its own. It finds the **key and BPM** of every part
+of the song, turns the stems into **MIDI** laid out like an FL Studio project, and makes **karaoke** with lyrics timed to the word.
 
-![Mixer: six stems with their volume, parts with key and BPM on top](docs/mixer.png)
-![MIDI: playlist, channel rack and piano roll](docs/midi.png)
+Everything runs on your own PC. No account, no upload, no minutes to count.
+
+![Stemrack playing a song in six stems, then as MIDI, then as karaoke](docs/stemrack-demo.webp)
+
+[Try the stem player in your browser](https://studioludwig.de/stemrack) with a demo song, or install it:
 
 ## Install (Windows 10 or 11)
 
@@ -26,20 +30,33 @@ Something broken? Paste the same line again. It repairs the program and keeps yo
 To remove it, delete the folder `%USERPROFILE%\stemrack` and the shortcuts. Songs are in `%LOCALAPPDATA%\Stemrack`, the models in
 `.unblend` and `.cache` in your user folder.
 
-## Use
+## What it does
+
+### Stem player and mixer
+
+![Stem player with six stems: every track with its volume, waveform, mute and solo, and the parts of the song with key and BPM on top](docs/stem-player-mixer.png)
 
 | | |
 |---|---|
 | **Add a song** | Paste a link anywhere (Ctrl+V), drop files, or *Choose file*. Several files queue up. |
 | **Mix** | The header of a track is its fader and its meter: drag it sideways. The waveform grows and shrinks with it. *M* mutes, *S* solos. |
-| **Parts** | Every part shows its key, BPM and which stems play. Shift+click loops one, double-click renames it. Changes of key or tempo stand out. |
-| **Tempo wrong by half?** | ×2 and ÷2 next to the BPM. |
-| **MIDI** | *Convert to MIDI*, then playlist, channel rack and piano roll. *Stems / MIDI / Both* switches what you hear. |
-| **Export** | Pick a folder. You get stems, one MIDI file with everything, one per stem, and a text sheet with keys, tempos and chords. |
+| **Remove the vocals** | Mute *Vocals* for an instrumental, solo it for an acapella. *Export* saves what you hear as one file (WAV, FLAC or MP3), and every stem as its own. |
+| **Move along the song** | Drag the bar under the tracks, or one of its round ends to zoom, as in a video editor. While it plays, the view follows. |
 
-Keys: Space play, 1 to 6 solo, Shift+1 to 6 mute, L loop, O original, arrow keys one bar, wheel zoom, Shift+wheel scroll.
+### Key, BPM and chords for every part
 
-### Into FL Studio
+Intro, verse, chorus: every part shows its own key, BPM, length in bars and which stems play. Changes of key or tempo stand out.
+Shift+click loops a part, double-click renames it. If the tempo is off by half, press ×2 or ÷2.
+
+### Audio to MIDI, the way FL Studio shows it
+
+![Audio to MIDI: playlist with patterns, channel rack and piano roll like in FL Studio](docs/audio-to-midi-piano-roll.png)
+
+*Convert to MIDI* writes every stem down: playlist with patterns, channel rack and piano roll. *Stems / MIDI / Both* switches what you
+hear. *Export* gives you the stems, one MIDI file with everything, one per stem, and a text sheet with keys, tempos and chords, in any
+folder you like.
+
+Into FL Studio:
 
 1. Set the project to the BPM in the folder name.
 2. *File > Import > MIDI file*, choose `... - all tracks.mid`, tick *Create one channel per track*, leave *Realign events* **off**.
@@ -47,14 +64,48 @@ Keys: Space play, 1 to 6 solo, Shift+1 to 6 mute, L loop, O original, arrow keys
 
 Stems and MIDI start at the same bar line, with the first downbeat on a bar, so they line up without nudging.
 
+### Karaoke maker (free add-on)
+
+![Karaoke maker: the video with the lyrics on it, sung word by word, and the singer turned off](docs/karaoke-maker-lyrics.png)
+
+Press **+** next to the tabs, then *Install Karaoke*. It is an extra download of about 2 GB, so Stemrack stays small for everyone else.
+
+- Finds the lyrics on [LRCLIB](https://lrclib.net) or in the captions of the video, checks them against what is sung, or writes them
+  down by ear when nobody has. You can also paste them.
+- Times every word on the vocal stem and plays them on the video, with the singer off, quiet or on.
+- Shows the melody, and romaji or pinyin above Japanese and Chinese lyrics.
+- Saves a Full HD karaoke video, an LRC file for music players, or a song for UltraStar Deluxe, Vocaluxe and
+  [Pitchlane](https://github.com/ckrickie/pitchlane).
+
+### Keys
+
+Space play, 1 to 6 solo, Shift+1 to 6 mute, L loop, O original, arrow keys one bar, wheel zoom, Shift+wheel scroll, F full screen
+in karaoke. Press **?** for the list.
+
+## Questions
+
+**Is Stemrack free?** Yes, and there is nothing to unlock. Your own PC does the work, so there are no servers to pay for.
+
+**Do I need an NVIDIA card?** No. On a normal PC without one, a 4-minute song took about 70 seconds with the *Fast* model. *Best* sounds
+cleaner, above all for guitar and piano, but takes far longer without a card.
+
+**Is it an alternative to LALAL.AI, Moises or Fadr?** For splitting, practising, key, BPM and MIDI at home, yes. They run on servers:
+nothing to install, and they work on a phone. Stemrack runs on Windows, costs nothing and keeps your files on your PC.
+
+**Can I use the stems in my own music?** Splitting a song does not give you rights to it. For anything you publish, ask whoever owns it.
+
+**Mac or Linux?** The program runs on Linux for development. There is no installer for either yet.
+
 ## What it does well and what not
 
 - **Tempo and key.** On songs with a known grid the tempo is exact and bar lines are within 4 ms, at 200 BPM too. A key and its
   relative (A minor and C major) are easy to mix up; hover a part to see the second guess.
 - **Part names are guesses** from what plays and how loud. The borders are reliable, "Chorus" may not be.
-- **Splitting.** *Fast* is good for vocals, drums and bass, mediocre for guitar and piano. *Best* is clearly better there and
-  needs an NVIDIA card to be quick.
+- **Splitting.** *Fast* is good for vocals, drums and bass, mediocre for guitar and piano. *Best* is clearly better there.
 - **MIDI.** Drums, bass and vocal lines come out well. Dense chords and distorted sounds give you a sketch with wrong notes in it.
+- **Lyrics timing.** @@TIMING@@
+- **Lyrics by ear** have mistakes, about every fifth word in ordinary songs, more when the singer is hard to understand. *Edit lyrics*
+  corrects them and times them again in seconds.
 - **YouTube** changes often. When a download fails, press *Check for updates* in Settings, which also renews the downloader.
 
 ## How it works
@@ -68,12 +119,16 @@ Stems and MIDI start at the same bar line, with the first downbeat on a bar, so 
 | Pitch, quick notes | [Basic Pitch](https://github.com/spotify/basic-pitch) network, own decoder | Apache-2.0 |
 | Accurate notes, drums | [Dettato](https://pypi.org/project/dettato/) | Apache-2.0 |
 | Key, chords, parts | own code in `tonality.py` and `sections.py` | MIT |
+| Lyrics by ear (add-on) | [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf) | Apache-2.0 |
+| Lyrics timing (add-on) | [wav2vec2 for speech sounds](https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft), own aligner in `align.py` | Apache-2.0 |
 
 The app is a small local server (`127.0.0.1` only) with a web page in its own window. Heavy work runs in a separate process, so
 graphics memory is free again as soon as a song is done. Songs live in `%LOCALAPPDATA%\Stemrack`, about 25 MB per minute of music.
 
 The weights of the two separation models come without any licence. They are fine for playing around at home; they are not part of
 this repository and nothing here gives you rights to them. Only download songs you may download.
+
+The song in the pictures, "Slow Train", is made for this project: melody, words, voice and picture.
 
 ## Development
 
@@ -84,8 +139,12 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1      # makes .venv in thi
 .venv\Scripts\python -m stemrack --browser      # in the normal browser
 .venv\Scripts\python -m pytest tests            # without models, half a minute
 .venv\Scripts\python tests\endtoend.py out      # everything on a generated song
+.venv\Scripts\python tests\karaoke.py           # the karaoke add-on, in a running Stemrack
 ```
 
-Push to `main`. GitHub then installs that commit on a clean Windows machine with the line above, runs all tests and the real window,
-and lets it update itself to a newer version. Only when all of that has passed does the branch `release` move to it, and only `release`
-reaches installed copies. A checkout with edits or commits of its own does not update by itself.
+Push to `main`. GitHub then installs that commit on clean Windows machines with the line above, runs all tests and the real window,
+installs the karaoke add-on, and lets Stemrack update itself to a newer version. Only when all of that has passed does the branch
+`release` move to it, and only `release` reaches installed copies. A checkout with edits or commits of its own does not update by itself.
+
+An add-on is a folder in `addons/`: `addon.json` with its name and jobs, `requirements.txt`, a Python package with `actions.py` and
+`routes.py`, and `web/<name>.js` for its tab. Nothing of it is loaded before someone installs it.

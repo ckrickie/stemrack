@@ -1,5 +1,5 @@
 // Export and settings.
-import { h, api, toast, wait } from './ui.js';
+import { h, api, toast, wait, STEMS, LABEL } from './ui.js';
 
 const box = document.getElementById('dialog');
 
@@ -33,13 +33,16 @@ export function exportDialog(app) {
   const { settings } = app.state, { song } = app.page, hasMidi = song.has_midi;
   const dir = folderField(app, settings.export_dir);
   const stems = h('input', { type: 'checkbox', checked: true }), notes = h('input', { type: 'checkbox', checked: hasMidi, disabled: !hasMidi }), align = h('input', { type: 'checkbox', checked: settings.align_to_bars && !!song.info.grid, disabled: !song.info.grid });
+  const { player } = app, on = STEMS.filter((s, i) => player.audible(i) && song.info.live?.[s] !== false), off = STEMS.filter(s => song.info.live?.[s] !== false && !on.includes(s));
+  const changed = off.length > 0 || player.mix.some(m => Math.abs(m.gain - 1) > 0.01), names = l => l.map(s => LABEL[s]).join(', ');
+  const mixed = h('input', { type: 'checkbox', checked: changed && on.length > 0, disabled: !on.length });
   const fmt = h('select', { 'aria-label': 'Audio format' }, ...[['wav', 'WAV'], ['flac', 'FLAC'], ['mp3', 'MP3 320k']].map(([v, l]) => h('option', { value: v, selected: v === settings.audio_format }, l)));
   const main = {
     label: 'Export',
     async run(status) {
-      if (!stems.checked && !notes.checked) throw new Error('Pick stems, MIDI or both.');
+      if (!stems.checked && !notes.checked && !mixed.checked) throw new Error('Pick at least one of them.');
       status.textContent = 'Writing files';
-      const r = await api('POST', `/songs/${song.id}/export`, { export_dir: dir.input.value, stems: stems.checked, midi: notes.checked, audio_format: fmt.value, align_to_bars: align.checked, quantize: settings.quantize });
+      const r = await api('POST', `/songs/${song.id}/export`, { export_dir: dir.input.value, stems: stems.checked, midi: notes.checked, mix: mixed.checked ? Object.fromEntries(STEMS.map((s, i) => [s, player.audible(i) ? player.mix[i].gain : 0])) : null, audio_format: fmt.value, align_to_bars: align.checked, quantize: settings.quantize });
       box.close();
       await app.poll();
       toast(`Exported ${r.files.length} files.`, { label: 'Open folder', run: () => api('POST', '/open', { what: r.folder }).catch(e => toast(e.message)) }, 14);
@@ -49,6 +52,7 @@ export function exportDialog(app) {
     h('div.field', {}, h('span.cap', {}, 'Folder'), dir.el, h('p', {}, 'Every song gets its own folder in there, named with BPM and key.')),
     h('div.field', {}, h('span.cap', {}, 'What'),
       h('div.line', {}, h('label.check', { style: { flex: 1 } }, stems, h('span', {}, 'Stems, one audio file each')), fmt),
+      h('label.check', {}, mixed, h('span', {}, 'What you hear now, as one file', h('small', {}, !on.length ? 'Every track is muted.' : on.length === 1 ? `Only ${names(on)}.` : off.length ? `Without ${names(off)}.` : 'All tracks at the volumes of the mixer. Mute the vocals first for an instrumental.'))),
       h('label.check', {}, notes, h('span', {}, 'MIDI, one file with all tracks and one per stem', !hasMidi && h('small', {}, 'Not made yet. Open the MIDI tab and press Convert to MIDI first.'))),
       h('label.check', {}, align, h('span', {}, 'Line everything up with bar 1', h('small', {}, 'Adds a moment of silence in front so the first downbeat sits on a bar line. Audio and MIDI then fit together in FL Studio.')))),
   ], main);

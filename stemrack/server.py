@@ -409,7 +409,11 @@ def do_export(song_id: str, body: dict = Body(...)):
     if fmt not in settings.CHOICES["audio_format"] or step not in midi.STEPS:
         raise ValueError("Unknown format.")
     root = str(pick("export_dir", s["export_dir"])).strip()
-    out = export(song_id, root, bool(pick("stems", True)), bool(pick("midi", True)), fmt, step, bool(pick("align_to_bars", s["align_to_bars"])))
+    mix = body.get("mix")
+    gains = {k: min(4.0, max(0.0, float(mix.get(k, 0)))) for k in STEMS} if isinstance(mix, dict) else None
+    if gains and not any(gains.values()):
+        raise ValueError("Every track is muted, so the mix would be silent.")
+    out = export(song_id, root, bool(pick("stems", True)), bool(pick("midi", True)), fmt, step, bool(pick("align_to_bars", s["align_to_bars"])), gains=gains)
     settings.save({"export_dir": root, "audio_format": fmt, "align_to_bars": bool(pick("align_to_bars", s["align_to_bars"]))})
     _opened.add(str(out))
     return {"folder": str(out), "files": sorted(str(p.relative_to(out)).replace("\\", "/") for p in out.rglob("*") if p.is_file())}
