@@ -41,6 +41,10 @@ option { background: var(--well); }
 #busy i { width: 74px; height: 6px; background: var(--well); flex: none; }
 #busy b { display: block; height: 100%; background: var(--ink); }
 
+.bye { grid-row: 1 / -1; place-self: center; text-align: center; }
+.bye h1 { font: 640 56px/1 Extra, sans-serif; margin: 0 0 14px; }
+.bye p { color: var(--fog); font-size: 17px; }
+
 /* ---- library */
 .list { height: 100%; overflow-y: auto; padding: 6px 0 40px; }
 .row { display: grid; grid-template-columns: 52px minmax(190px, 1.1fr) minmax(200px, 2fr) 58px 76px 118px 92px; align-items: center; gap: 16px; width: 100%; height: 70px; padding: 0 16px; background: none; border-radius: 0; text-align: left; border-bottom: 1px solid var(--line); cursor: pointer; }

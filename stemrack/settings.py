@@ -19,7 +19,7 @@ _lock = threading.Lock()
 
 def defaults() -> dict:
     return {"export_dir": str(music_dir() / "Stemrack"), "quality": "auto", "midi_engine": "auto",
-            "audio_format": "wav", "quantize": "1/16", "align_to_bars": True, "volume": 1.0}
+            "audio_format": "wav", "quantize": "1/16", "align_to_bars": True, "volume": 1.0, "auto_update": True}
 
 
 def load() -> dict:
@@ -37,7 +37,7 @@ def _ok(key: str, value) -> bool:
         return value in CHOICES[key]
     if key == "export_dir":
         return isinstance(value, str) and bool(value.strip())
-    if key == "align_to_bars":
+    if key in ("align_to_bars", "auto_update"):
         return isinstance(value, bool)
     if key == "volume":
         return isinstance(value, (int, float)) and 0 <= value <= 2

@@ -11,6 +11,20 @@ from pathlib import Path
 APP = "Stemrack"
 
 
+def console_python() -> str:
+    """python.exe even when the app itself runs under pythonw.exe (which has no stdout)."""
+    p = Path(sys.executable)
+    q = p.with_name("python.exe")
+    return str(q if p.name.lower() == "pythonw.exe" and q.exists() else p)
+
+
+def window_python() -> str:
+    """pythonw.exe on Windows, so that no console pops up."""
+    p = Path(sys.executable)
+    q = p.with_name("pythonw.exe")
+    return str(q if q.exists() else p)
+
+
 def data_dir() -> Path:
     """Library, settings and logs. STEMRACK_HOME overrides it (the tests use that)."""
     if os.environ.get("STEMRACK_HOME"):

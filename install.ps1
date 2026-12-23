@@ -1,12 +1,58 @@
-# Stemrack installer. Safe to run again at any time.
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1
-# Puts everything into this folder (.venv): its own Python 3.12, PyTorch for your graphics card, the sound models' code.
-# Songs and settings live in %LOCALAPPDATA%\Stemrack, exports go where you choose in the app.
+# Stemrack installer. In PowerShell:
+#   irm https://github.com/ckrickie/stemrack/raw/release/install.ps1 | iex
+# Puts the program into %USERPROFILE%\stemrack, with its own Python 3.12, PyTorch for your graphics card and the sound models' code.
+# Run it again to repair everything. Songs and settings live in %LOCALAPPDATA%\Stemrack and stay. No administrator rights, no git.
 param(
     [switch]$NoStart,          # only install
     [switch]$NoModels,         # do not download the sound models now
     [string]$Torch = 'auto'    # auto, cpu, cu126, cu130 ...
 )
+
+# Straight from the web there is no folder yet: get the program, then go on with the copy of this script in it.
+if (-not $PSScriptRoot -or -not (Test-Path "$PSScriptRoot\stemrack\app.py")) {
+    & {
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'         # its progress bar makes Windows PowerShell download many times slower
+        $site = if ($env:STEMRACK_SOURCE) { $env:STEMRACK_SOURCE } else { 'https://github.com/ckrickie/stemrack' }
+        $dir = if ($env:STEMRACK_DIR) { $env:STEMRACK_DIR } else { "$env:USERPROFILE\stemrack" }
+        Write-Host "`nInstalling Stemrack in $dir" -ForegroundColor Cyan
+        if (Test-Path "$dir\.git") {
+            Write-Host 'This folder is a git checkout, so git brings it up to date.'
+            try { git -C $dir pull --ff-only } catch { Write-Host "That did not work: $_" }
+        }
+        else {
+            $open = { [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq 47630 } }
+            if (& $open) {
+                Write-Host 'Closing Stemrack...'
+                try { $null = Invoke-RestMethod -Method Post 'http://127.0.0.1:47630/api/quit' -TimeoutSec 5 } catch { }
+                foreach ($i in 1..40) { if (-not (& $open)) { break }; Start-Sleep -Milliseconds 500 }
+                Start-Sleep 2
+            }
+            $tmp = Join-Path $env:TEMP "stemrack-$PID"
+            $null = New-Item -ItemType Directory -Force $tmp, $dir
+            try {
+                Invoke-WebRequest "$site/archive/refs/heads/release.zip" -OutFile "$tmp\stemrack.zip" -UseBasicParsing
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                [IO.Compression.ZipFile]::ExtractToDirectory("$tmp\stemrack.zip", "$tmp\new")
+                $new = (Get-ChildItem "$tmp\new" -Directory | Select-Object -First 1).FullName
+                if (Test-Path "$dir\stemrack\app.py") { Remove-Item "$dir\stemrack" -Recurse -Force }      # files the new version no longer has
+                Copy-Item "$new\*" $dir -Recurse -Force
+                $bytes = [IO.File]::ReadAllBytes("$tmp\stemrack.zip")
+                $commit = [Text.Encoding]::ASCII.GetString($bytes, $bytes.Length - 40, 40)                  # GitHub ends the file with it
+                $day = (Get-Item "$new\install.ps1").LastWriteTime.ToString('yyyy-MM-dd')
+                if ($commit -match '^[0-9a-f]{40}$') { Set-Content "$dir\.version" "{`"commit`": `"$commit`", `"date`": `"$day`"}" -Encoding ascii }
+            }
+            finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+        $more = @()
+        if ($NoStart) { $more += '-NoStart' }
+        if ($NoModels) { $more += '-NoModels' }
+        if ($Torch -ne 'auto') { $more += '-Torch', $Torch }
+        powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\install.ps1" @more
+    }
+    return
+}
+
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $env:UV_CACHE_DIR = "$PSScriptRoot\.uv-cache"      # downloads: kept when something fails, so the next try continues, and deleted at the end
@@ -69,6 +115,7 @@ foreach ($b in $builds) {
 }
 if (-not $done) { throw 'No PyTorch build could be installed. Run the script again, or with -Torch cpu.' }
 Set-Content -Path "$PSScriptRoot\.venv\torch-build.txt" -Value $done -Encoding ascii
+Copy-Item requirements.txt .venv\requirements.txt -Force        # what is installed, for the updates
 & $py -m uv cache clean --quiet
 
 # 4. Models

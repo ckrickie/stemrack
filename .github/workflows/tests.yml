@@ -25,42 +25,93 @@ jobs:
       - run: pip install uv && uv pip install --system numpy scipy soundfile soxr onnxruntime mido mutagen imageio-ffmpeg fastapi python-multipart httpx pytest
       - run: python -m pytest tests -q
 
-  # The real thing: the installer, the models and the window on Windows
+  # The real thing on Windows: the one line from the README, the models, the window, and an update to a newer version. GitHub itself
+  # is played by tests/fakehub.py, which serves the commit under test.
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      STEMRACK_SOURCE: http://127.0.0.1:8123/ckrickie/stemrack
+    defaults:
+      run:
+        shell: powershell
+        working-directory: C:\Users\runneradmin
     steps:
       - uses: actions/checkout@v7.0.1
         with: { persist-credentials: false }
-      - name: Run the installer
-        shell: powershell
-        run: powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoStart
-      - name: Disk space it takes
-        shell: powershell
+      - name: Install with one line
         run: |
-          foreach ($d in ".venv", "$env:USERPROFILE\.cache", "$env:LOCALAPPDATA\uv", "$env:APPDATA\uv") { if (Test-Path $d) { "{0,6:n2} GB  {1}" -f ((Get-ChildItem $d -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1e9), $d } }
+          Start-Process python -ArgumentList "`"$env:GITHUB_WORKSPACE\tests\fakehub.py`" 8123" -WindowStyle Hidden
+          Start-Sleep 3
+          irm "$env:STEMRACK_SOURCE/raw/release/install.ps1" | iex
+          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; break } catch { Start-Sleep 1 } }
+          if ($s.commit -notlike "$($env:GITHUB_SHA.Substring(0, 7))*" -or -not $s.native) { throw "Not the version that was installed: $($s.version) $($s.commit)" }
+          "ok    installed and open: $($s.version) ($($s.commit))"
+          $null = irm -Method Post http://127.0.0.1:47630/api/quit
+          foreach ($i in 1..30) { if (-not (Get-Process pythonw -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
+      - name: Disk space it takes
+        run: |
+          foreach ($d in "stemrack\.venv", "stemrack\stemrack", ".cache", ".unblend", "$env:LOCALAPPDATA\uv", "$env:APPDATA\uv") { if (Test-Path $d) { "{0,6:n2} GB  {1}" -f ((Get-ChildItem $d -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1e9), $d } }
       - name: Unit tests
-        shell: powershell
+        working-directory: C:\Users\runneradmin\stemrack
         run: |
           .\.venv\Scripts\python.exe -m uv pip install --python .\.venv\Scripts\python.exe pytest httpx
           .\.venv\Scripts\python.exe -m pytest tests -q
       - name: Split, analyse, MIDI, export
-        shell: powershell
+        working-directory: C:\Users\runneradmin\stemrack
         env: { PYTHONIOENCODING: utf-8 }
         run: .\.venv\Scripts\python.exe tests\endtoend.py e2e
-      - name: Open the window
-        shell: powershell
+      - name: The window, and an update by itself
+        working-directory: C:\Users\runneradmin\stemrack
         run: powershell -ExecutionPolicy Bypass -File .\tests\window.ps1
+      - name: The same line again repairs it
+        run: |
+          Remove-Item stemrack\stemrack\server.py
+          irm "$env:STEMRACK_SOURCE/raw/release/install.ps1" | iex
+          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; break } catch { Start-Sleep 1 } }
+          if ($s.version -ne '9.9.9') { throw 'It does not start after the repair.' }
+          'ok    repaired and open'
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: windows
           path: |
-            shots/
-            e2e/home*/*.log
-            e2e/Export*/**/*.txt
-            e2e/Export*/**/*.mid
+            C:\Users\runneradmin\stemrack\shots
+            C:\Users\runneradmin\stemrack\e2e\home*\*.log
+            C:\Users\runneradmin\stemrack\e2e\Export*\**\*.txt
+            C:\Users\runneradmin\stemrack\e2e\Export*\**\*.mid
           if-no-files-found: ignore
+
+  # Installed copies update themselves to this branch, so it only moves when everything above has passed.
+  release:
+    needs: [quick, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/release" -f sha="$GITHUB_SHA" --silent ||
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/release -f sha="$GITHUB_SHA" --silent
+
+  # Runs by hand, or with [public] in the commit message: the line from the README on a clean machine, from the real GitHub.
+  public:
+    needs: [release]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[public]')) }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - shell: powershell
+        run: |
+          irm https://github.com/ckrickie/stemrack/raw/release/install.ps1 | iex
+          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; break } catch { Start-Sleep 1 } }
+          if (-not $s.native) { throw 'Stemrack did not start.' }
+          "ok    installed and open: $($s.version) ($($s.commit))"
+          $u = irm -Method Post http://127.0.0.1:47630/api/update
+          $u.message
+          if ($u.restart -or $u.message -notlike '*newest version*') { throw 'The update check gives a strange answer.' }
 
   # The test machines have no graphics card, so this only shows that the NVIDIA build installs and loads.
   # Runs by hand, or with [nvidia] in the commit message.

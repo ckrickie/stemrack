@@ -1,5 +1,6 @@
-# The real window on Windows. First start: the page plays a song and reports what works in it. Second start, the way the desktop
-# shortcut does it: paste an MP3 copied in Explorer, pick an export folder in the Windows dialog, close with the X.
+# The real window on Windows. First start: the page plays a song and reports what works in it. Second start: paste an MP3 copied in
+# Explorer, pick an export folder in the Windows dialog, close with the X. Third start, from the desktop shortcut: a newer version is
+# out (tests/fakehub.py makes one), which has to install itself before the window opens. Fourth start: nothing new, no delay.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 Set-Location $root
@@ -20,7 +21,8 @@ function Picture([string]$Name) {
 }
 function Log-Tail { Get-Content "$env:STEMRACK_HOME\stemrack.log" -Tail 40 }
 function Until([int]$Seconds, [scriptblock]$What) {
-    foreach ($i in 1..($Seconds * 2)) { try { $r = & $What; if ($r) { return $r } } catch { }; Start-Sleep -Milliseconds 500 }
+    $end = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $end) { try { $r = & $What; if ($r) { return $r } } catch { }; Start-Sleep -Milliseconds 200 }
     return $null
 }
 $UI = [System.Windows.Automation.AutomationElement]
@@ -91,3 +93,41 @@ $main.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Clos
 $null = $p.WaitForExit(30000)
 if (-not $p.HasExited) { throw 'Closing the window does not end the program.' }
 Write-Host 'ok    closing with the X ends the program'
+
+# --- third start
+if (-not $env:STEMRACK_SOURCE) { return }
+$hub = $env:STEMRACK_SOURCE -replace '/ckrickie/.*', ''
+$commit = Invoke-RestMethod "$hub/next?version=9.9.9&package=toolz"
+$link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Stemrack.lnk'
+$program = { $UI::RootElement.FindAll($scope::Children, (Is $UI::NameProperty 'Stemrack')) | Where-Object { $_.Current.ClassName -ne 'TkTopLevel' } | Select-Object -First 1 }
+$clock = [Diagnostics.Stopwatch]::StartNew()
+Start-Process $link
+$small = Until 40 { $UI::RootElement.FindFirst($scope::Children, (Is $UI::ClassNameProperty 'TkTopLevel')) }
+$seen = $clock.Elapsed.TotalSeconds
+Start-Sleep -Milliseconds 300
+Picture 'updating'
+$s = Until 120 { $x = Invoke-RestMethod "$api/state" -TimeoutSec 2; if ($x.version -eq '9.9.9') { $x } }
+$main = Until 30 $program
+$took = $clock.Elapsed.TotalSeconds
+Start-Sleep 3
+Picture 'updated'
+Get-Content "$env:STEMRACK_HOME\update.log" -ErrorAction SilentlyContinue
+if (-not $small) { Log-Tail; throw 'The small window of the update never showed up.' }
+if (-not $s -or -not $main) { Log-Tail; throw 'The new version did not start.' }
+if ($s.update.news.done.to -ne $commit -or $s.update.ready -or -not (Test-Path "$root\stemrack\new_file.py")) { throw "Not what was released: $($s.update | ConvertTo-Json -Compress)" }
+& "$root\.venv\Scripts\python.exe" -c "import toolz"
+if ($LASTEXITCODE -ne 0) { throw 'The package the new version needs is missing.' }
+if (Until 3 { -not $UI::RootElement.FindFirst($scope::Children, (Is $UI::ClassNameProperty 'TkTopLevel')) }) { Write-Host ("ok    updates itself at the start: small window after {0:n1} s, version 9.9.9 with its new package open after {1:n1} s" -f $seen, $took) } else { throw 'The small window stays open.' }
+$main.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+if (-not (Until 30 { -not (Get-Process pythonw -ErrorAction SilentlyContinue) })) { throw 'Something keeps running after closing.' }
+
+# --- fourth start
+$clock.Restart()
+Start-Process $link
+$main = Until 40 $program
+$took = $clock.Elapsed.TotalSeconds
+if (-not $main -or -not (Until 20 { (Invoke-RestMethod "$api/state" -TimeoutSec 2).version -eq '9.9.9' })) { Log-Tail; throw 'It does not start again.' }
+Write-Host ("ok    the next start has nothing to install and shows the window after {0:n1} s" -f $took)
+$null = Invoke-RestMethod -Method Post "$api/quit"
+if (-not (Until 30 { -not (Get-Process pythonw -ErrorAction SilentlyContinue) })) { throw 'It does not quit when the installer asks.' }
+Write-Host 'ok    quits when the installer asks'

@@ -13,16 +13,22 @@ import time
 import urllib.request
 import webbrowser
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
 
+from . import settings, updates
 from .paths import data_dir
+from .winui import ICON, own_taskbar_button, paint_title, place
 
 PORT = 47630
 log = logging.getLogger("stemrack")
-ICON = Path(__file__).parent / "web" / "icon.ico"
 
 
 def _is_ours(port: int) -> bool:
+    with socket.socket() as s:                           # a free port is told apart at once, while Windows needs two seconds to refuse a connection
+        try:
+            s.bind(("127.0.0.1", port))
+            return False
+        except OSError:
+            pass
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=1.5) as r:
             return json.load(r).get("app") == "stemrack"
@@ -66,18 +72,35 @@ def main(argv: list[str] | None = None) -> int:
         except OSError:
             webbrowser.open(f"http://127.0.0.1:{a.port}/")
         return 0
+    elif updates.running():                              # started again while an update is being installed: it opens Stemrack itself
+        return 0
+
+    watch = None
+    if not a.headless and not a.selftest:                # asks GitHub while everything below loads
+        watch = updates.Watch()
+        watch.start()
 
     import uvicorn
 
     from . import server
+
+    if watch and settings.load()["auto_update"] and not a.after_update and watch.ready():
+        log.info("Installing a new version first")
+        updates.finish_later()
+        return 0
+    n = updates.notes()
+    server.bridge.watch = watch
+    server.bridge.news = {"done": n.get("news"), "error": n.get("error")} if a.after_update else None
 
     port = _free(a.port)
     srv = uvicorn.Server(uvicorn.Config(server.app, host="127.0.0.1", port=port, log_config=None, access_log=False, timeout_graceful_shutdown=1))
     server.start_background()
     url = f"http://127.0.0.1:{port}/"
     log.info("Stemrack on %s", url)
+    server.bridge.quit = lambda: setattr(srv, "should_exit", True)
     if a.headless:
         print(url, flush=True)
+        _here()
         try:
             srv.run()
         finally:
@@ -100,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         server.bridge.window = None
         server.bridge.quit = lambda: setattr(srv, "should_exit", True)
         webbrowser.open(url)
+        _here()
         t.join()
     server.jobs.stop()
     srv.should_exit = True
@@ -107,52 +131,28 @@ def main(argv: list[str] | None = None) -> int:
     return code
 
 
-def _place(width: int, height: int) -> dict:
-    """Centred on the main screen without the taskbar, or filling it where it is too small. Left alone, Windows puts every new
-    window a bit lower, until the play button is behind the taskbar."""
-    if sys.platform != "win32":
-        return {}
-    import ctypes
-    from ctypes import wintypes
-
-    area, user = wintypes.RECT(), ctypes.windll.user32
-    if not user.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0):          # SPI_GETWORKAREA
-        return {}
-    scale = user.GetDpiForSystem() / 96                  # sizes as Windows shows them, so after its 125% or 150%
-    free_w, free_h = (area.right - area.left) / scale - width, (area.bottom - area.top) / scale - height
-    if free_w < 0 or free_h < 0:
-        return {"maximized": True}
-    return {"x": int(area.left / scale + free_w / 2), "y": int(area.top / scale + free_h / 2)}
-
-
-def _paint_title(w) -> None:
-    """Title bar in the colour of the app, whatever Windows is set to. Colours are 0xBBGGRR and need Windows 11, on 10 it is black."""
-    import ctypes
-
-    handle = ctypes.c_void_p(w.native.Handle.ToInt64())
-    for what, value in ((20, 1), (35, 0x463F34), (36, 0xF0EEE8)):               # light buttons, background, text
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, what, ctypes.byref(ctypes.c_int(value)), 4)
+def _here() -> None:
+    """Tell the update's window that it can go."""
+    try:
+        (data_dir() / "starting").unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def _window(url: str, server, selftest: str | None) -> int:
     import webview
 
-    if sys.platform == "win32":
-        import ctypes
-
-        os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
-        try:                                             # own taskbar button instead of Python's
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ckrickie.Stemrack")
-        except (AttributeError, OSError):
-            pass
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
+    own_taskbar_button()
     w = webview.create_window("Stemrack", url + ("?selftest=1" if selftest else ""), width=1440, height=900, min_size=(1040, 640), background_color="#2a3238",
-                              text_select=False, **_place(1440, 900))
+                              text_select=False, **place(1440, 900))
     server.bridge.window = w
     server.bridge.selftest = selftest
     server.bridge.quit = w.destroy
     w.events.closed += lambda: server.jobs.stop()
+    w.events.shown += _here
     if sys.platform == "win32":
-        w.events.before_show += lambda: _paint_title(w)
+        w.events.before_show += lambda: paint_title(w.native.Handle.ToInt64())
     webview.start(private_mode=False, storage_path=str(data_dir() / "window"), icon=str(ICON) if ICON.exists() else None)
     return 0
 

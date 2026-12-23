@@ -6,3 +6,5 @@ __pycache__/
 /songs/
 /out/
 .uv-cache/
+.version
+.update/

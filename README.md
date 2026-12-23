@@ -8,16 +8,23 @@ turns it into MIDI you can look at like a project in FL Studio and export to any
 
 ## Install (Windows 10 or 11)
 
+Paste this line into PowerShell:
+
 ```powershell
-git clone https://github.com/ckrickie/stemrack.git $env:USERPROFILE\stemrack
-powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\stemrack\install.ps1
+irm https://github.com/ckrickie/stemrack/raw/release/install.ps1 | iex
 ```
 
-The installer brings its own Python, picks the PyTorch build that works with your graphics card (NVIDIA or processor), downloads
-the sound models and puts a shortcut on the desktop. With an NVIDIA card it takes about 5 GB of disk space (8 GB while installing),
-without one about 1.5 GB (3 GB while installing).
+It needs no administrator rights, no git and no Python. It picks the PyTorch build that works with your graphics card (NVIDIA or
+processor), downloads the sound models, puts a shortcut on the desktop and opens Stemrack. With an NVIDIA card it takes about 5 GB of
+disk space (8 GB while installing), without one about 1.5 GB (3 GB while installing).
 
-Updates: Settings, *Check for updates*. One click gets the newest version and the newest YouTube downloader and restarts.
+**Updates come by themselves.** When Stemrack starts, it asks GitHub for a new version, installs it and opens. If one comes out while
+it is open, *Update ready* shows up at the top. Settings has a switch and a button for it. The YouTube downloader is renewed once a day.
+
+Something broken? Paste the same line again. It repairs the program and keeps your songs.
+
+To remove it, delete the folder `%USERPROFILE%\stemrack` and the shortcuts. Songs are in `%LOCALAPPDATA%\Stemrack`, the models in
+`.unblend` and `.cache` in your user folder.
 
 ## Use
 
@@ -48,7 +55,7 @@ Stems and MIDI start at the same bar line, with the first downbeat on a bar, so 
 - **Splitting.** *Fast* is good for vocals, drums and bass, mediocre for guitar and piano. *Best* is clearly better there and
   needs an NVIDIA card to be quick.
 - **MIDI.** Drums, bass and vocal lines come out well. Dense chords and distorted sounds give you a sketch with wrong notes in it.
-- **YouTube** changes often. When a download fails, check for updates first.
+- **YouTube** changes often. When a download fails, press *Check for updates* in Settings, which also renews the downloader.
 
 ## How it works
 
@@ -71,9 +78,14 @@ this repository and nothing here gives you rights to them. Only download songs y
 ## Development
 
 ```powershell
+git clone https://github.com/ckrickie/stemrack.git
+cd stemrack
+powershell -ExecutionPolicy Bypass -File .\install.ps1      # makes .venv in this folder
 .venv\Scripts\python -m stemrack --browser      # in the normal browser
-.venv\Scripts\python -m pytest tests            # without models, seconds
+.venv\Scripts\python -m pytest tests            # without models, half a minute
 .venv\Scripts\python tests\endtoend.py out      # everything on a generated song
 ```
 
-GitHub runs the installer, all tests and the real window on Windows for every change of the code.
+Push to `main`. GitHub then installs that commit on a clean Windows machine with the line above, runs all tests and the real window,
+and lets it update itself to a newer version. Only when all of that has passed does the branch `release` move to it, and only `release`
+reaches installed copies. A checkout with edits or commits of its own does not update by itself.

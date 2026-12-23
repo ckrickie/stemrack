@@ -62,14 +62,12 @@ export function settingsDialog(app) {
   const runs = !device ? 'Looking for a graphics card' : gpu ? `Runs on your ${device.name}.` : device.kind === 'mps' ? 'Runs on the Apple GPU.' : 'Runs on the processor. No NVIDIA card was found.';
   const update = h('button', { type: 'button', onclick: async () => {
     update.disabled = true;
-    note.textContent = 'Checking GitHub';
-    try {
-      const r = await api('POST', '/update');
-      note.textContent = r.message + (r.restart ? (app.state.native ? ' Restarting.' : ' Close Stemrack and start it again.') : '');
-    } catch (e) { note.textContent = e.message; }
+    note.textContent = 'Asking GitHub';
+    try { note.textContent = await app.updateNow(); } catch (e) { note.textContent = e.message; }
     update.disabled = false;
   } }, 'Check for updates');
-  const note = h('p', {}, `Stemrack ${version}${commit ? ` (${commit})` : ''}`);
+  const auto = h('input', { type: 'checkbox', checked: settings.auto_update, onchange: () => save({ auto_update: auto.checked }) });
+  const note = h('p', {}, `Stemrack ${version}${commit ? ` (${commit})` : ''}. ${app.state.update.blocked || ''}`);
   const main = { label: 'Done', only: true, async run() { if (dir.input.value.trim() !== settings.export_dir) app.state.settings = await api('PUT', '/settings', { export_dir: dir.input.value }); box.close(); } };
   show('Settings', [
     h('div.field', {}, h('span.cap', {}, 'Export folder'), dir.el),
@@ -77,7 +75,7 @@ export function settingsDialog(app) {
       h('p', {}, `${runs} Best is clearly cleaner, above all for guitar and piano${gpu ? '.' : ', but slow without an NVIDIA card.'} ${takes(app, 'fast', 240) ? `A 4-minute song takes ${takes(app, 'fast', 240)} with Fast${takes(app, 'best', 240) ? ` and ${takes(app, 'best', 240)} with Best` : ''}. ` : ''}Automatic picks ${gpu ? 'Best' : 'Fast'} here.`)),
     h('div.field', {}, h('span.cap', {}, 'MIDI'), radio('midi', settings.midi_engine, [['auto', 'Automatic'], ['quick', 'Quick'], ['accurate', 'Accurate']], v => save({ midi_engine: v })),
       h('p', {}, gpu ? 'Accurate finds more notes and is fast on your card, so Automatic uses it for everything.' : 'Accurate finds more notes but is slow without an NVIDIA card. Automatic uses it for vocals and bass, where it matters most, and Quick for the chords.')),
-    h('div.field', {}, h('span.cap', {}, 'Version'), h('div.line', {}, update, h('button', { type: 'button', onclick: () => api('POST', '/open', { what: 'log' }).catch(e => toast(e.message)) }, 'Open log')), note),
+    h('div.field', {}, h('span.cap', {}, 'Updates'), h('label.check', {}, auto, h('span', {}, 'Install new versions automatically when Stemrack starts')), h('div.line', {}, update, h('button', { type: 'button', onclick: () => api('POST', '/open', { what: 'log' }).catch(e => toast(e.message)) }, 'Open log')), note),
   ], main);
 }
 

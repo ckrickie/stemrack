@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -21,7 +22,7 @@ from . import SR, STEMS, __version__, library, media, midi, separate, settings, 
 from .export import export
 from .jobs import Jobs
 from .media import MediaError
-from .paths import data_dir
+from .paths import console_python, data_dir
 
 log = logging.getLogger("stemrack")
 WEB = Path(__file__).parent / "web"
@@ -36,7 +37,9 @@ class Bridge:
     """What only the native window can do. Empty when the page runs in a normal browser."""
 
     window = None
-    quit = None
+    quit = None                  # closes the program
+    watch = None                 # updates.Watch, unless the program runs without a window
+    news = None                  # after an update: which one, or what went wrong
     selftest = None              # where --selftest wants its report
 
 
@@ -81,8 +84,6 @@ _gpu: dict = {}
 
 def _find_gpu() -> None:
     """Ask torch in another process, so the window itself never loads it."""
-    from .jobs import console_python
-
     code = ("import torch;c=torch.cuda.is_available();print('cuda|'+torch.cuda.get_device_name(0) if c else "
             "'mps|Apple GPU' if torch.backends.mps.is_available() else 'cpu|')")
     try:
@@ -93,8 +94,23 @@ def _find_gpu() -> None:
     _gpu.update(kind=kind, name=name)
 
 
+def _keep_downloader_fresh() -> None:
+    """Once a day, and only while nothing is being worked on."""
+    time.sleep(30)
+    while True:
+        if settings.load()["auto_update"] and time.time() - updates.notes().get("downloader", 0) > 20 * 3600:
+            with jobs.paused() as free:
+                if free:
+                    updates.notes(downloader=time.time())
+                    said = updates.renew_downloader()
+                    if said:
+                        log.info(said)
+        time.sleep(1800)
+
+
 def start_background() -> None:
     threading.Thread(target=_find_gpu, daemon=True).start()
+    threading.Thread(target=_keep_downloader_fresh, daemon=True).start()
     for s in library.everything():                       # closed while a song was being split
         if s["status"] in ("waiting", "working"):
             library.update(s["id"], status="failed", error="Stemrack was closed before this song was finished.")
@@ -129,7 +145,7 @@ def selftest(report: dict = Body(...)):
 @app.get("/api/state")
 def state():
     return {"version": __version__, "commit": _commit(), "songs": library.everything(), "jobs": jobs.snapshot(), "settings": settings.load(),
-            "choices": settings.CHOICES, "device": _gpu or None, "speed": separate.speeds(), "native": bridge.window is not None, "stems": STEMS}
+            "choices": settings.CHOICES, "device": _gpu or None, "speed": separate.speeds(), "native": bridge.window is not None, "stems": STEMS, "update": _update_state()}
 
 
 _version_cache: list = []
@@ -137,8 +153,14 @@ _version_cache: list = []
 
 def _commit() -> str:
     if not _version_cache:
-        _version_cache.append(updates.Updater().version())
+        commit, day = updates.folder().version()
+        _version_cache.append(", ".join(x for x in (commit[:7], day) if x))
     return _version_cache[0]
+
+
+def _update_state() -> dict:
+    a = (bridge.watch.answer if bridge.watch else None) or {}
+    return {"ready": bool(a.get("available")), "blocked": a.get("blocked"), "news": bridge.news, "site": updates.SITE}
 
 
 @app.put("/api/settings")
@@ -185,19 +207,32 @@ def open_path(what: str = Body(..., embed=True)):
 
 @app.post("/api/update")
 def update():
-    if jobs.now:
-        raise HTTPException(409, "A song is being worked on. Update when it is finished.")
+    """The button. updates.py installs a new version as a program of its own while this one is closed."""
+    if jobs.now or jobs.queue:
+        raise HTTPException(409, "Stemrack is still working on a song. Update when it is finished.")
     try:
-        r = updates.run_all()
+        c = updates.folder().check()
     except updates.UpdateError as e:
         raise HTTPException(502, str(e)) from e
-    if r["restart"] and bridge.quit:
-        def later():
-            updates.restart()
-            bridge.quit()
+    if c["available"] and bridge.quit:
+        updates.finish_later(by_hand=True)
+        threading.Timer(0.5, bridge.quit).start()
+        return {"message": "Installing the new version. Stemrack opens again by itself.", "restart": True}
+    said = [c["blocked"] or "You have the newest version."]
+    with jobs.paused() as free:
+        if free:
+            updates.notes(downloader=time.time())
+            said.append(updates.renew_downloader() or "")
+    return {"message": " ".join(x for x in said if x), "restart": False}
 
-        threading.Timer(1.2, later).start()
-    return r
+
+@app.post("/api/quit")
+def quit_program():
+    """install.ps1 asks for this before it replaces anything."""
+    if not bridge.quit:
+        raise HTTPException(501, "Close it by hand.")
+    threading.Timer(0.2, bridge.quit).start()
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- songs

@@ -5,23 +5,16 @@ from __future__ import annotations
 import json
 import logging
 import subprocess
-import sys
 import threading
 import time
 from collections import deque
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import library
-from .paths import data_dir
+from .paths import console_python, data_dir
 
 log = logging.getLogger("stemrack")
-
-
-def console_python() -> str:
-    """python.exe even when the app itself runs under pythonw.exe (which has no stdout)."""
-    p = Path(sys.executable)
-    q = p.with_name("python.exe")
-    return str(q if p.name.lower() == "pythonw.exe" and q.exists() else p)
 
 
 class Jobs:
@@ -32,7 +25,7 @@ class Jobs:
         self.recent: deque[dict] = deque(maxlen=20)
         self.proc: subprocess.Popen | None = None
         self.count = 0
-        self.closing = False
+        self.closing = self.hold = False
         threading.Thread(target=self._loop, daemon=True, name="jobs").start()
 
     def add(self, song_id: str, action: str, opts: dict) -> dict:
@@ -66,6 +59,19 @@ class Jobs:
                 return True
         return False
 
+    @contextmanager
+    def paused(self):
+        """Nothing starts while packages are being replaced. Gives False when something is running already."""
+        with self.lock:
+            free = self.now is None and not self.queue
+            self.hold = free
+        try:
+            yield free
+        finally:
+            with self.lock:
+                self.hold = False
+                self.lock.notify()
+
     def stop(self) -> None:
         with self.lock:
             self.closing = True
@@ -78,7 +84,7 @@ class Jobs:
     def _loop(self) -> None:
         while True:
             with self.lock:
-                while not self.queue and not self.closing:
+                while (not self.queue or self.hold) and not self.closing:
                     self.lock.wait()
                 if self.closing:
                     return

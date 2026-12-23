@@ -33,9 +33,12 @@ class App {
 
   // ---------------------------------------------------------------- state
   async poll() {
+    if (this.leaving) return;
     const s = await api('GET', '/state');
     const first = !this.state;
     this.state = s;
+    $('update').hidden = !s.update.ready || this.leaving;
+    if (first && s.update.news) this.tellNews(s.update);
     for (const j of s.jobs) {
       if (!['done', 'failed', 'cancelled'].includes(j.state) || this.finished.has(j.id)) continue;
       this.finished.add(j.id);
@@ -49,6 +52,23 @@ class App {
       const song = s.songs.find(x => x.id === now.song), what = { import: 'Splitting', split: 'Splitting', midi: 'Writing notes for' }[now.action];
       b.replaceChildren(h('i', {}, h('b', { style: { width: `${now.p * 100}%` } })), h('span', {}, `${what} ${song?.title || 'a song'}${now.left ? ', ' + wait(now.left) : ''}`));
     }
+  }
+
+  /** The first thing after an update. */
+  tellNews({ news, site }) {
+    if (news.error) toast(`The update did not work. ${news.error}`, null, 15);
+    else if (news.done) toast('Stemrack was updated.', news.done.from && { label: 'What is new', run: () => open(`${site}/compare/${news.done.from}...${news.done.to}`) }, 10);
+  }
+
+  /** Install a new version now. Gives back a sentence when nothing happens. */
+  async updateNow() {
+    const r = await api('POST', '/update');
+    if (!r.restart) return r.message;
+    this.leaving = true;
+    this.player.pause();
+    $('update').hidden = true;
+    document.body.replaceChildren(h('div.bye', {}, h('h1', {}, 'Updating'), h('p', {}, this.state.native ? 'Stemrack closes now and opens again by itself.' : 'Stemrack opens again in a new tab. You can close this one.')));
+    return '';
   }
 
   async jobOver(j) {
@@ -179,6 +199,7 @@ class App {
     $('file').onchange = e => { this.addFiles([...e.target.files]); e.target.value = ''; };
     $('songs').onclick = $('busy').onclick = () => this.showHome();
     $('settings').onclick = () => settingsDialog(this);
+    $('update').onclick = () => this.updateNow().then(m => m && toast(m), e => toast(e.message));
     addEventListener('paste', e => {
       const files = [...(e.clipboardData?.files || [])];
       if (files.length) { e.preventDefault(); this.addFiles(files); return; }
