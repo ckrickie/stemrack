@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 
+from pathlib import Path
+
 import numpy as np
 
 from . import SR, STEMS, grid as G, sections as S, tonality as K
@@ -53,10 +55,31 @@ def loudness(x: np.ndarray) -> float:
 
 
 # ---------------------------------------------------------------- beats
+# The authors' own server first, then two exact copies. The code and the weights are MIT, (c) Institute of Computational Perception,
+# JKU Linz.
+BEAT_SIZE, BEAT_SHA256 = 81058141, "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331"
+BEAT_URLS = ["https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt",
+             "https://huggingface.co/teamup-tech/Beat-This-weights/resolve/4afbe376535aaab71b76ae2ca2d7c16b08877321/final0.ckpt",
+             "https://huggingface.co/Audante/beat-this-final0/resolve/5aabbf7a134a5db080d2a07050ca7f4d2b49dbfa/beat_this-final0.ckpt"]
+
+
+def beat_model(on_progress=None) -> str:
+    """The file with the beat tracker, downloaded the first time. on_progress is a function that makes the function for the progress,
+    so that nothing is said about a download when there is none."""
+    import torch
+
+    from .net import fetch
+
+    path = Path(torch.hub.get_dir()) / "checkpoints" / "beat_this-final0.ckpt"
+    if not path.exists() or path.stat().st_size != BEAT_SIZE:
+        fetch(BEAT_URLS, path, BEAT_SHA256, on_progress() if on_progress else lambda p: None)
+    return str(path)
+
+
 def beat_logits(mono22k: np.ndarray, device: str) -> tuple[np.ndarray, np.ndarray]:
     from beat_this.inference import Audio2Frames
 
-    b, d = Audio2Frames("final0", device)(mono22k, RATE)
+    b, d = Audio2Frames(beat_model(), device)(mono22k, RATE)
     return b.float().cpu().numpy(), d.float().cpu().numpy()
 
 

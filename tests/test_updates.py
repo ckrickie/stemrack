@@ -118,7 +118,7 @@ def hub(tmp_path):
     """A small program on the stand-in for GitHub, and its installed copy."""
     repo = tmp_path / "repo"
     (repo / "stemrack" / "web").mkdir(parents=True)
-    for f in ("updates.py", "paths.py", "winui.py", "__init__.py"):
+    for f in ("updates.py", "net.py", "paths.py", "winui.py", "__init__.py"):
         shutil.copy(REAL / "stemrack" / f, repo / "stemrack" / f)
     (repo / "stemrack" / "app.py").write_text("")
     (repo / "stemrack" / "web" / "old.js").write_text("old")

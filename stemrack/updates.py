@@ -24,11 +24,11 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 import zipfile
 from importlib import metadata
 from pathlib import Path
 
+from .net import open_url
 from .paths import console_python, data_dir, window_python
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -120,7 +120,7 @@ class ZipFolder:
 
     def _get(self, url: str, timeout: int) -> bytes:
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "git/2.0 (stemrack)"}), timeout=timeout) as r:
+            with open_url(url, timeout, {"User-Agent": "git/2.0 (stemrack)"}) as r:
                 return r.read(200_000_000)
         except (OSError, ValueError) as e:
             raise UpdateError(f"Could not reach GitHub: {getattr(e, 'reason', None) or e}") from e
@@ -267,7 +267,7 @@ def renew_downloader() -> str | None:
     """Newest yt-dlp from PyPI. YouTube breaks old ones every few weeks. -> a sentence, or None when nothing changed. Needs no
     restart, every download runs in a process of its own."""
     try:
-        with urllib.request.urlopen("https://pypi.org/pypi/yt-dlp/json", timeout=15) as r:
+        with open_url("https://pypi.org/pypi/yt-dlp/json", 15) as r:
             latest = json.load(r)["info"]["version"]
         if _numbers(latest) <= _numbers(metadata.version("yt-dlp")):
             return None

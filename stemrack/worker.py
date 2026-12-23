@@ -71,22 +71,30 @@ def do_import(song: dict, folder: Path, opts: dict) -> None:
     elif src["kind"] == "file":
         tags = read_tags(source_file(folder), folder, src.get("name", ""))
         song = library.update(song["id"], title=tags["title"], artist=tags["artist"], cover=tags["cover"])
-    do_split(song, folder, opts, start)
+    do_split(song, folder, opts, start, resume=True)
 
 
-def do_split(song: dict, folder: Path, opts: dict, start: float = 0.02) -> None:
+def do_split(song: dict, folder: Path, opts: dict, start: float = 0.02, resume: bool = False) -> None:
     from . import analysis, separate
 
     Stage(start, start + 0.02, "Reading the audio")
     mix = decode(source_file(folder) or Path("missing"))
     threads()
+    analysis.beat_model(lambda: Stage(start, start + 0.02, "Downloading the beat model"))      # before the long part, not after it
     device = separate.pick_device()
+    ready = _split_before(folder) if resume else None
+    (folder / "split.json").unlink(missing_ok=True)
     split_to = 0.8 if device != "cuda" else 0.65
-    stage = Stage(start + 0.02, split_to, "Loading the separation model" + ("" if opts.get("warm") else " (downloads it the first time)"))
-    stems, quality = separate.split_auto(mix, opts.get("quality", "auto"), device, folder, lambda p: stage(p, "Splitting into 6 stems"))
-    Stage(split_to, split_to + 0.03, "Saving the stems")
-    gain = separate.write_flac(folder, stems, mix)
-    separate.write_peaks(folder, stems, gain)
+    if ready:                                            # the stems were done, only what comes after them went wrong
+        quality, gain = ready["quality"], ready["gain"]
+        stems = _read_stems(folder, len(mix), gain, Stage(start + 0.02, split_to, "Reading the finished stems"))
+    else:
+        stage = Stage(start + 0.02, split_to, "Loading the separation model" + ("" if opts.get("warm") else " (downloads it the first time)"))
+        stems, quality = separate.split_auto(mix, opts.get("quality", "auto"), device, folder, lambda p: stage(p, "Splitting into 6 stems"))
+        Stage(split_to, split_to + 0.03, "Saving the stems")
+        gain = separate.write_flac(folder, stems, mix)
+        separate.write_peaks(folder, stems, gain)
+    library.write_json(folder / "split.json", {"quality": quality, "gain": gain})
     rms = read_rms(folder)
     info = analysis.analyse(mix, stems, rms, device, Stage(split_to + 0.03, 0.99, "Finding the beat"))
     info["live"] = _live(rms)
@@ -94,6 +102,27 @@ def do_split(song: dict, folder: Path, opts: dict, start: float = 0.02) -> None:
     (folder / "stems.npy").unlink(missing_ok=True)
     (folder / "midi.json").unlink(missing_ok=True)
     library.update(song["id"], status="ready", error=None, quality=quality, gain=round(gain, 4), info=info, tempo_factor=1, strip=strip(rms))
+
+
+def _split_before(folder: Path) -> dict | None:
+    """{"quality", "gain"} when a split of this song finished before something else failed."""
+    try:
+        done = json.loads((folder / "split.json").read_text(encoding="utf-8"))
+        ok = all((folder / f"{s}.flac").exists() for s in (*STEMS, "mix")) and (folder / "peaks.bin").exists()
+        return {"quality": str(done["quality"]), "gain": float(done["gain"])} if ok else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _read_stems(folder: Path, n: int, gain: float, on_progress) -> np.ndarray:
+    import soundfile as sf
+
+    out = np.lib.format.open_memmap(folder / "stems.npy", mode="w+", dtype=np.float32, shape=(len(STEMS), n, 2))
+    for i, s in enumerate(STEMS):
+        x, _ = sf.read(folder / f"{s}.flac", dtype="float32")
+        out[i, :min(n, len(x))] = x[:n] / gain
+        on_progress((i + 1) / len(STEMS))
+    return out
 
 
 def read_rms(folder: Path) -> np.ndarray:
@@ -138,33 +167,60 @@ def do_midi(song: dict, folder: Path, opts: dict) -> None:
     library.write_json(folder / "midi.json", {"engine": engine, "tracks": tracks})
 
 
-def fetch_models(best: bool | None = None) -> None:
-    """Download every network once, so the first song does not have to wait. Called by the installer."""
-    from beat_this.inference import Audio2Frames
+def fetch_models(best: bool | None = None) -> bool:
+    """Download every network once, so the first song does not have to wait. Called by the installer. True when all are here."""
     from dettato.drums import DrumTranscriber
     from unblend import Separator
 
+    from . import analysis
     from .separate import MODELS, pick_device
     from .transcribe import Dettato
 
     device = pick_device()
     print(f"Stemrack will run on: {device}", flush=True)
-    jobs = [("beat tracker", lambda: Audio2Frames("final0", "cpu")), ("fast separation (55 MB)", lambda: Separator(MODELS["fast"], device="cpu")),
-            ("drum notes", lambda: DrumTranscriber.from_pretrained("cpu"))]
-    jobs.append(("vocal and bass notes", lambda: Dettato("cpu")))
+    jobs = [("beat tracker (81 MB)", analysis.beat_model), ("fast separation (55 MB)", lambda: Separator(MODELS["fast"], device="cpu")),
+            ("drum notes", lambda: DrumTranscriber.from_pretrained("cpu")), ("vocal and bass notes", lambda: Dettato("cpu"))]
     if best if best is not None else device == "cuda":
         jobs.append(("best separation (700 MB)", lambda: Separator(MODELS["best"], device="cpu")))
+    missing = 0
     for name, get in jobs:
         print(f"  {name} ...", flush=True)
-        get()
-    print("All models are here.", flush=True)
+        try:
+            get()
+        except Exception as e:  # noqa: BLE001 - one server that is down must not keep the others back
+            missing += 1
+            print(f"  {name} did not come: {type(e).__name__}: {e}", flush=True)
+    print("All models are here." if not missing else f"{missing} of {len(jobs)} are missing.", flush=True)
+    return not missing
+
+
+def explain(e: BaseException) -> str:
+    """One sentence for the window. Looks at what caused the error too, libraries like to wrap a lost connection in something else."""
+    from .net import DownloadError
+
+    chain, x = [], e
+    while x is not None and x not in chain:
+        chain.append(x)
+        x = x.__cause__ or x.__context__
+    text = " ".join(f"{type(x).__name__} {x}" for x in chain).lower()
+    for x in chain:
+        if isinstance(x, DownloadError):
+            return f"A model could not be downloaded from {' or '.join(x.hosts)}. Check your internet and try again."
+        if isinstance(x, OSError) and getattr(x, "errno", None) == 28:
+            return "The disk is full."
+    if "out of memory" in text:
+        return "The graphics card ran out of memory. Close games and other programs, or choose Fast in Settings."
+    if "certificate" in text and "ssl" in text:
+        return "A model could not be downloaded because this PC does not trust the server's certificate. Check for updates in Settings, then try again."
+    if any(w in text for w in ("connection", "resolve", "timed out", "urlopen", "http error", "offline", "getaddrinfo")):
+        return "A model could not be downloaded. Check your internet and try again."
+    return f"Something went wrong: {type(e).__name__}. The details are in the log (Settings, Open log)."
 
 
 def main(argv: list[str]) -> int:
     global _out
     if argv and argv[0] == "--fetch-models":
-        fetch_models(best=True if "--best" in argv else None)
-        return 0
+        return 0 if fetch_models(best=True if "--best" in argv else None) else 1
     if hasattr(os, "nice"):                              # on Windows the parent starts this process with low priority
         os.nice(10)
     _out = sys.stdout
@@ -183,15 +239,7 @@ def main(argv: list[str]) -> int:
         say(error="Not enough memory for this song. Close other programs and try again.")
     except Exception as e:  # noqa: BLE001 - everything has to reach the window
         traceback.print_exc()
-        text = str(e)
-        if "out of memory" in text.lower():
-            say(error="The graphics card ran out of memory. Close games and other programs, or choose Fast in Settings.")
-        elif isinstance(e, OSError) and getattr(e, "errno", None) == 28:
-            say(error="The disk is full.")
-        elif any(w in f"{type(e).__name__} {text}".lower() for w in ("connection", "resolve", "timed out", "urlopen", "http error", "offline")):
-            say(error="A model could not be downloaded. Check your internet and try again.")
-        else:
-            say(error=f"Something went wrong: {type(e).__name__}. The details are in the log (Settings, Open log).")
+        say(error=explain(e))
     finally:
         for name in ("stems.npy",):
             try:

@@ -147,10 +147,10 @@ def download(url: str, folder: Path, on_progress=lambda p: None) -> dict:
 
 
 def _fetch_cover(url: str, folder: Path) -> str | None:
-    import urllib.request
+    from .net import open_url
 
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as r:
+        with open_url(url, 15) as r:
             return _save_cover(r.read(8_000_000), folder)
     except (OSError, ValueError):
         return None
