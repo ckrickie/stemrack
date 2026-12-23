@@ -103,7 +103,8 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
 - **Part names are guesses** from what plays and how loud. The borders are reliable, "Chorus" may not be.
 - **Splitting.** *Fast* is good for vocals, drums and bass, mediocre for guitar and piano. *Best* is clearly better there.
 - **MIDI.** Drums, bass and vocal lines come out well. Dense chords and distorted sounds give you a sketch with wrong notes in it.
-- **Lyrics timing.** @@TIMING@@
+- **Lyrics timing.** In 12 songs with known timing (3,428 words in English, German, Spanish and French), 97 % of the words started within
+  0.3 s of the truth and half of them within 0.04 s. The worst was a rock song whose singer is hard to understand, with 74 %.
 - **Lyrics by ear** have mistakes, about every fifth word in ordinary songs, more when the singer is hard to understand. *Edit lyrics*
   corrects them and times them again in seconds.
 - **YouTube** changes often. When a download fails, press *Check for updates* in Settings, which also renews the downloader.
@@ -113,7 +114,7 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
 | Step | Tool | Licence |
 |---|---|---|
 | Download | [yt-dlp](https://github.com/yt-dlp/yt-dlp) with Deno | Unlicense, MIT |
-| Split, fast | HTDemucs 6s through [unblend](https://github.com/Ryan5453/unblend) | code MIT, weights without a licence |
+| Split, fast | HTDemucs 6s through [unblend](https://github.com/Ryan5453/unblend) | code MIT, weights without a clear licence, [likely non-commercial](https://github.com/adefossez/demucs#license) |
 | Split, best | BS-RoFormer SW through unblend | code MIT, weights without a licence |
 | Beats | [Beat This!](https://github.com/CPJKU/beat_this), then straight-line fits for an exact grid | MIT |
 | Pitch, quick notes | [Basic Pitch](https://github.com/spotify/basic-pitch) network, own decoder | Apache-2.0 |
@@ -125,8 +126,8 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
 The app is a small local server (`127.0.0.1` only) with a web page in its own window. Heavy work runs in a separate process, so
 graphics memory is free again as soon as a song is done. Songs live in `%LOCALAPPDATA%\Stemrack`, about 25 MB per minute of music.
 
-The weights of the two separation models come without any licence. They are fine for playing around at home; they are not part of
-this repository and nothing here gives you rights to them. Only download songs you may download.
+The weights of the two separation models come without a clear licence. They are fine for playing around at home; they are not part of
+this repository and nothing here gives you rights to them, least of all for a product you sell. Only download songs you may download.
 
 The song in the pictures, "Slow Train", is made for this project: melody, words, voice and picture.
 
