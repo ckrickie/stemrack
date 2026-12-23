@@ -125,6 +125,15 @@ def _place(width: int, height: int) -> dict:
     return {"x": int(area.left / scale + free_w / 2), "y": int(area.top / scale + free_h / 2)}
 
 
+def _paint_title(w) -> None:
+    """Title bar in the colour of the app, whatever Windows is set to. Colours are 0xBBGGRR and need Windows 11, on 10 it is black."""
+    import ctypes
+
+    handle = ctypes.c_void_p(w.native.Handle.ToInt64())
+    for what, value in ((20, 1), (35, 0x463F34), (36, 0xF0EEE8)):               # light buttons, background, text
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, what, ctypes.byref(ctypes.c_int(value)), 4)
+
+
 def _window(url: str, server, selftest: str | None) -> int:
     import webview
 
@@ -142,6 +151,8 @@ def _window(url: str, server, selftest: str | None) -> int:
     server.bridge.selftest = selftest
     server.bridge.quit = w.destroy
     w.events.closed += lambda: server.jobs.stop()
+    if sys.platform == "win32":
+        w.events.before_show += lambda: _paint_title(w)
     webview.start(private_mode=False, storage_path=str(data_dir() / "window"), icon=str(ICON) if ICON.exists() else None)
     return 0
 

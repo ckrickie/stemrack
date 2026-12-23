@@ -3,6 +3,9 @@
 Paste a YouTube link or drop an MP3. Stemrack splits the song into six tracks, shows key and BPM for every part of it, and
 turns it into MIDI you can look at like a project in FL Studio and export to any folder. Everything runs on your own PC.
 
+![Mixer: six stems with their volume, parts with key and BPM on top](docs/mixer.png)
+![MIDI: playlist, channel rack and piano roll](docs/midi.png)
+
 ## Install (Windows 10 or 11)
 
 ```powershell

@@ -102,6 +102,8 @@ def clips(rows: list, tl: Timeline, part_starts: list[float], stem: str) -> list
         down = [tl.first - tl.meter, *down]
     down.append(len(tl.beats) if len(tl.beats) - down[-1] >= tl.meter else down[-1] + tl.meter)
     starts = {int(np.argmin([abs(float(tl.time(d)) - s) for d in down[:-1]])) for s in part_starts} | {0}
+    if tl.first > 0:
+        starts.add(1)                                    # an upbeat is a clip of its own, the first pattern begins on bar 1
     edges = []
     for i in range(len(down) - 1):
         if i in starts or not edges or i - edges[-1] >= CLIP_BARS:

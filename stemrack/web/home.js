@@ -19,6 +19,13 @@ function arrangement(canvas, b64) {
   }
 }
 
+/** A picture for songs without a cover: how much of each stem is in them. */
+function makeup(b64) {
+  if (!b64) return [];
+  const raw = Uint8Array.from(atob(b64), x => x.charCodeAt(0)), n = raw.length / 6, sum = STEMS.map((_, k) => { let s = 0; for (let i = 0; i < n; i++) s += raw[k * n + i]; return s; }), top = Math.max(...sum, 1);
+  return sum.map((v, k) => h('i', { style: { height: `${Math.max(4, v / top * 100)}%`, background: COLOR[STEMS[k]] } }));
+}
+
 export class Home {
   constructor(app) { this.app = app; this.el = h('div.list'); this.shown = ''; }
 
@@ -64,7 +71,7 @@ export class Home {
     };
     const retry = async e => { e.stopPropagation(); try { await api('POST', `/songs/${s.id}/retry`); await this.app.poll(); } catch (err) { toast(err.message); } };
     return h('div.row', { 'data-id': s.id, role: 'button', tabindex: ready ? '0' : null, style: ready ? {} : { cursor: 'default' }, onclick: open, onkeydown: e => e.key === 'Enter' && e.target === e.currentTarget && open() },
-      h('div.art', { style: s.cover ? { 'background-image': `url(/api/songs/${s.id}/cover)` } : {} }),
+      s.cover ? h('div.art', { style: { 'background-image': `url(/api/songs/${s.id}/cover)` } }) : h('div.art.bars', {}, ...makeup(s.strip)),
       h('div.who', {}, h('b', {}, s.title), s.artist && h('span', {}, s.artist)),
       ...(ready ? [h('canvas', { title: 'Loudness of the six stems over the song' }), h('div.num.len', {}, clock(s.seconds)), h('div.num', {}, tempo(s.bpm), h('small', {}, 'BPM')), h('div', {}, s.key, h('small', { style: { color: 'var(--fog)', 'margin-left': '7px' } }, s.camelot))]
         : failed ? [h('div.work.bad', {}, h('span', { style: { flex: 1, overflow: 'hidden' } }, s.error || 'This song could not be finished.'), h('button', { onclick: retry }, 'Try again'))]

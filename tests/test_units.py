@@ -211,6 +211,14 @@ def test_same_riff_same_pattern():
     assert [x["beats"] for x in c] == [16] * 4
 
 
+def test_upbeat_does_not_shift_the_patterns():
+    i = info(120, 1.0, 66.0)                             # two beats before bar 1
+    tl = midi.Timeline(i["grid"], 66)
+    notes = [[0.5, 0.8, 50, 90]] + [[1 + 0.5 * b, 1.3 + 0.5 * b, 40 + b % 3, 90] for b in range(120)]
+    c = midi.clips(midi.on_grid(notes, tl, "1/16"), tl, [0.0], "bass")
+    assert [(x["bar"], x["beats"]) for x in c[:3]] == [(0, 4), (1, 16), (5, 16)]
+
+
 def test_thin_to_line_keeps_the_strong_note():
     n = np.array([[0, 1, 40, 0.9], [0, 1, 52, 0.9], [1.0, 2.0, 43, 0.9], [1.2, 1.5, 60, 0.5]], float)
     out = transcribe.thin_to_line(n, np.array([1.0, 0.2, 1.0, 0.01]), True)

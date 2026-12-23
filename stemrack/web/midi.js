@@ -191,8 +191,8 @@ export class Midi {
       if (head) {
         c.fillStyle = alpha(col, 0.55);
         c.fillRect(a, 3, w, head);
-        const text = w > 58 ? q.name : w > 15 ? String(q.pattern) : '';
-        if (text) { c.fillStyle = INK; c.fillText(text, a + 4, 3 + head / 2 + 0.5); }
+        const left = Math.max(a, 0), room = a + w - left, text = room > 58 ? q.name : room > 15 ? String(q.pattern) : '';      // stays readable while its clip slides out
+        if (text) { c.fillStyle = INK; c.fillText(text, left + 4, 3 + head / 2 + 0.5); }
       }
       const y0 = 5 + head, hh = H - y0 - 6;
       c.fillStyle = on ? alpha(col, 1) : alpha(col, 0.6);
