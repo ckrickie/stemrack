@@ -134,7 +134,7 @@ else:                                                      # the page itself, in
         page.goto(URL)
         page.click('.row:has-text("Slow Train")')
         page.click('.tabs button:has-text("Karaoke")')
-        page.wait_for_selector(".stage .next")
+        page.wait_for_selector(".karaoke .sheet button")
         page.evaluate("app.seek(2.7)")
         page.wait_for_timeout(900)
         page.screenshot(path=str(SHOTS / "karaoke-page.png"))
