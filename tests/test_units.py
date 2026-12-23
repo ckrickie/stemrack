@@ -370,6 +370,40 @@ def test_waveform_and_loudness():
     assert json.dumps(transcribe.present(np.tile(rms, (6, 1)).astype(np.float32)))
 
 
+def test_the_six_tracks_add_up_to_the_song(tmp_path, monkeypatch):
+    import soundfile as sf
+
+    from stemrack import separate
+
+    rng = np.random.default_rng(3)
+    mix = (0.3 * rng.standard_normal((SR * 21, 2))).clip(-0.9, 0.9).astype(np.float32)
+    stems = np.stack([mix * k for k in (0.3, 0.2, 0.1, 0.1, 0.05, 0.05)])      # a fifth of the song is in none of them
+    new = stems.copy()
+    separate.complete(new, mix)
+    assert np.abs(new.sum(0) - mix).max() < 1e-5 and np.array_equal(new[:5], stems[:5])
+
+    # a song from an older version: only "Other" and its waveform change, once, and not while it is being played
+    separate.write_flac(tmp_path, stems, mix)
+    separate.write_peaks(tmp_path, stems, 1.0)
+    read = lambda s: sf.read(tmp_path / f"{s}.flac", dtype="float32")[0]
+    old, peaks = (tmp_path / "other.flac").read_bytes(), np.fromfile(tmp_path / "peaks.bin", np.uint8).reshape(6, 2, -1)
+
+    def busy(*a):
+        raise PermissionError("in use")
+
+    with monkeypatch.context() as m:
+        m.setattr(separate.os, "replace", busy)
+        assert not separate.complete_files(tmp_path, {"quality": "fast"})
+    assert (tmp_path / "other.flac").read_bytes() == old and not (tmp_path / "other.new.flac").exists() and not (tmp_path / "split.json").exists()
+    assert separate.complete_files(tmp_path, {"quality": "fast"})
+    assert np.abs(sum(read(s) for s in STEMS) - read("mix")).max() < 3e-4
+    now = np.fromfile(tmp_path / "peaks.bin", np.uint8).reshape(6, 2, -1)
+    assert np.array_equal(now[:5], peaks[:5]) and now.shape == peaks.shape and now[5].mean() > 1.5 * peaks[5].mean()
+    assert json.loads((tmp_path / "split.json").read_text())["whole"]
+    first = (tmp_path / "other.flac").read_bytes()
+    assert separate.complete_files(tmp_path, {}) and (tmp_path / "other.flac").read_bytes() == first
+
+
 def test_best_falls_back_to_fast_only_when_automatic(monkeypatch, tmp_path):
     from types import SimpleNamespace
 

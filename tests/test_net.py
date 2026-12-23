@@ -93,7 +93,7 @@ def test_finished_stems_are_kept_for_the_next_try(tmp_path):
     (tmp_path / "peaks.bin").write_bytes(b"x")
     assert worker._split_before(tmp_path) is None                    # stopped while the stems were being written
     (tmp_path / "split.json").write_text(json.dumps({"quality": "best", "gain": 0.5}))
-    assert worker._split_before(tmp_path) == {"quality": "best", "gain": 0.5}
+    assert worker._split_before(tmp_path) == {"quality": "best", "gain": 0.5, "whole": False}      # from before 1.3.1
     y = worker._read_stems(tmp_path, SR - 10, 0.5, lambda p: None)
     assert y.shape == (6, SR - 10, 2) and abs(float(y[3, 0, 0]) + 1.0) < 1e-3
     del y

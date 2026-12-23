@@ -101,7 +101,8 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
 - **Tempo and key.** On songs with a known grid the tempo is exact and bar lines are within 4 ms, at 200 BPM too. A key and its
   relative (A minor and C major) are easy to mix up; hover a part to see the second guess.
 - **Part names are guesses** from what plays and how loud. The borders are reliable, "Chorus" may not be.
-- **Splitting.** *Fast* is good for vocals, drums and bass, mediocre for guitar and piano. *Best* is clearly better there.
+- **Splitting.** *Fast* is good for vocals, drums and bass, mediocre for guitar and piano. *Best* is clearly better there. Whatever a
+  model puts into none of the tracks goes to *Other*, so the six always add up to the song.
 - **MIDI.** Drums, bass and vocal lines come out well. Dense chords and distorted sounds give you a sketch with wrong notes in it.
 - **Lyrics timing.** In 12 songs with known timing (3,428 words in English, German, Spanish and French), 97 % of the words started within
   0.3 s of the truth and half of them within 0.04 s. The worst was a rock song whose singer is hard to understand, with 74 %.

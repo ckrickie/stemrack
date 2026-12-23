@@ -89,7 +89,7 @@ def do_split(song: dict, folder: Path, opts: dict, start: float = 0.02, resume: 
     (folder / "split.json").unlink(missing_ok=True)
     split_to = 0.8 if device != "cuda" else 0.65
     if ready:                                            # the stems were done, only what comes after them went wrong
-        quality, gain = ready["quality"], ready["gain"]
+        quality, gain, whole = ready["quality"], ready["gain"], ready["whole"]
         stems = _read_stems(folder, len(mix), gain, Stage(start + 0.02, split_to, "Reading the finished stems"))
     else:
         stage = Stage(start + 0.02, split_to, "Loading the separation model" + ("" if opts.get("warm") else " (downloads it the first time)"))
@@ -97,7 +97,8 @@ def do_split(song: dict, folder: Path, opts: dict, start: float = 0.02, resume: 
         Stage(split_to, split_to + 0.03, "Saving the stems")
         gain = separate.write_flac(folder, stems, mix)
         separate.write_peaks(folder, stems, gain)
-    library.write_json(folder / "split.json", {"quality": quality, "gain": gain})
+        whole = True
+    library.write_json(folder / "split.json", {"quality": quality, "gain": gain, "whole": whole})
     rms = read_rms(folder)
     info = analysis.analyse(mix, stems, rms, device, Stage(split_to + 0.03, 0.99, "Finding the beat"))
     info["live"] = _live(rms)
@@ -108,11 +109,11 @@ def do_split(song: dict, folder: Path, opts: dict, start: float = 0.02, resume: 
 
 
 def _split_before(folder: Path) -> dict | None:
-    """{"quality", "gain"} when a split of this song finished before something else failed."""
+    """{"quality", "gain", "whole"} when a split of this song finished before something else failed."""
     try:
         done = json.loads((folder / "split.json").read_text(encoding="utf-8"))
         ok = all((folder / f"{s}.flac").exists() for s in (*STEMS, "mix")) and (folder / "peaks.bin").exists()
-        return {"quality": str(done["quality"]), "gain": float(done["gain"])} if ok else None
+        return {"quality": str(done["quality"]), "gain": float(done["gain"]), "whole": bool(done.get("whole"))} if ok else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 

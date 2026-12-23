@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from .paths import data_dir
 
 log = logging.getLogger("stemrack")
 MODELS = {"fast": "htdemucs_6s", "best": "bs_roformer_sw"}
+OTHER = STEMS.index("other")
 BLOCK_S = 360          # longer songs are split in blocks so memory stays flat
 FADE_S = 2.0
 
@@ -75,8 +77,57 @@ def split(mix: np.ndarray, quality: str, device: str, folder: Path, on_progress=
             out[k, a + fade:b] = y[fade:b - a]
         done += share
         on_progress(done)
+    complete(out, mix)
     note_speed(quality, device, (time.time() - began) / (n / SR))
     return out
+
+
+def complete(stems: np.ndarray, mix: np.ndarray) -> None:
+    """Make the six tracks add up to the song. The models leave some of the sound in none of them, Fast at times a whole instrument
+    for a moment, and the song without its singer would have a hole there. What is left over belongs to "Other"."""
+    for i in range(0, len(mix), SR * 20):
+        part = stems[:, i:i + SR * 20]
+        part[OTHER] += mix[i:i + SR * 20] - part.sum(0)
+
+
+def complete_files(folder: Path, known: dict) -> bool:
+    """The same for a song that was split before version 1.3.1, from its files. False when it has to wait for another time."""
+    import soundfile as sf
+
+    note = folder / "split.json"
+    try:
+        done = json.loads(note.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        done = {"quality": known.get("quality") or "fast", "gain": known.get("gain") or 1.0}
+    if done.get("whole"):
+        return True
+    new, files = folder / "other.new.flac", []
+    try:
+        files = [sf.SoundFile(folder / f"{s}.flac") for s in (*STEMS, "mix")]
+        n, rows = files[-1].frames, []
+        if any(f.frames != n for f in files):
+            return False
+        with sf.SoundFile(new, "w", SR, 2, "PCM_16", format="FLAC") as out:
+            for _ in range(0, n, SR * 20):
+                x = np.stack([f.read(SR * 20, dtype="float32", always_2d=True) for f in files])
+                complete(x[:-1], x[-1])
+                out.write(x[OTHER])
+                rows.append(waveform(np.clip(x[OTHER], -1, 1)))
+        for f in files:
+            f.close()
+        peaks = np.fromfile(folder / "peaks.bin", np.uint8).reshape(len(STEMS), 2, -1)
+        peaks[OTHER] = np.stack([np.concatenate([r[k] for r in rows]) for k in (0, 1)])
+        os.replace(new, folder / "other.flac")           # Windows refuses while the song is being played
+        peaks.tofile(folder / "peaks.bin")
+        note.write_text(json.dumps({**done, "whole": True}), encoding="utf-8")
+        return True
+    except (OSError, ValueError, sf.LibsndfileError) as e:
+        log.info("The leftover of %s waits: %s", folder.name, e)
+        return False
+    finally:
+        for f in files:
+            f.close()
+        new.unlink(missing_ok=True)
 
 
 def split_auto(mix: np.ndarray, setting: str, device: str, folder: Path, on_progress=lambda p: None) -> tuple[np.ndarray, str]:

@@ -109,9 +109,20 @@ def _keep_downloader_fresh() -> None:
         time.sleep(1800)
 
 
+def _complete_library() -> None:
+    """Songs split before version 1.3.1 lack what the model had put into none of the six tracks. One at a time, between jobs."""
+    time.sleep(8)
+    for s in library.everything():
+        if s["status"] == "ready":
+            with jobs.paused() as free:
+                if free:
+                    separate.complete_files(library.folder(s["id"]), s)
+
+
 def start_background() -> None:
     threading.Thread(target=_find_gpu, daemon=True).start()
     threading.Thread(target=_keep_downloader_fresh, daemon=True).start()
+    threading.Thread(target=_complete_library, daemon=True).start()
     addons.web()
     addons.load_all()
     if settings.load()["auto_update"]:
