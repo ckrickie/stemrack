@@ -1,5 +1,5 @@
 // The karaoke tab: the video with the lyrics on it, sung word by word, over the song without its singer.
-import { h, toast, clock, wait, remember, surface } from '/ui.js';
+import { h, toast, clock, wait, remember, surface, STEMS, tracks } from '/ui.js';
 
 const LANGS = { '': 'Find out', en: 'English', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', de: 'German', es: 'Spanish', fr: 'French', it: 'Italian', pt: 'Portuguese', ru: 'Russian', el: 'Greek' };
 const FROM = { lrclib: 'Lyrics from LRCLIB', captions: 'Lyrics from the captions of the video', heard: 'Lyrics written down by ear', typed: 'Your lyrics' };
@@ -132,10 +132,10 @@ export default class Karaoke {
     this.progress();
   }
 
-  /** No video: the cover far out of focus, and the six stems moving with the music. */
+  /** No video: the cover far out of focus, and the stems moving with the music. */
   still() {
-    this.bars = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'].map(s => h('i', { style: { background: `var(--${s})` } }));
-    return h('div.still', {}, this.page.song.cover && h('div.cover', { style: { 'background-image': `url(/api/songs/${this.id}/cover)` } }), h('div.stems', {}, ...this.bars));
+    this.bars = tracks(this.page.song).map(i => [i, h('i', { style: { background: `var(--${STEMS[i]})` } })]);
+    return h('div.still', {}, this.page.song.cover && h('div.cover', { style: { 'background-image': `url(/api/songs/${this.id}/cover)` } }), h('div.stems', {}, ...this.bars.map(b => b[1])));
   }
 
   sing(k) { this.opts.singer = k; this.keep(); this.app.player.set(0, { gain: SINGER[k], mute: false, solo: false }); }
@@ -165,7 +165,7 @@ export default class Karaoke {
   frame(m, t, playing) {
     if (!this.data || !this.cur) return;
     this.follow(t, playing);
-    if (this.bars) this.bars.forEach((b, i) => { const v = m ? Math.min(1, m.stems[i][0] * 3.2) : 0; this.lvl ??= []; this.lvl[i] = Math.max(v, (this.lvl[i] || 0) * 0.93); b.style.transform = `scaleY(${(0.04 + this.lvl[i] * 0.96).toFixed(3)})`; });
+    if (this.bars) this.bars.forEach(([i, b]) => { const v = m ? Math.min(1, m.stems[i][0] * 3.2) : 0; this.lvl ??= []; this.lvl[i] = Math.max(v, (this.lvl[i] || 0) * 0.93); b.style.transform = `scaleY(${(0.04 + this.lvl[i] * 0.96).toFixed(3)})`; });
     let i = this.lines.findIndex(l => t < l.to);
     if (i < 0) i = this.lines.length;
     const on = i < this.lines.length && t >= this.lines[i].from, state = on ? i : -1 - i;

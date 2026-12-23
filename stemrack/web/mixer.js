@@ -1,5 +1,5 @@
-// Six tracks. The header of a track is its fader and its meter; the waveform grows and shrinks with the volume.
-import { h, surface, alpha, STEMS, LABEL, COLOR, DIM, toGain, toTravel, decibel } from './ui.js';
+// Six tracks, or four. The header of a track is its fader and its meter; the waveform grows and shrinks with the volume.
+import { h, surface, alpha, STEMS, tracks, LABEL, COLOR, DIM, toGain, toTravel, decibel } from './ui.js';
 
 const meterX = v => Math.max(0, Math.min(1, (20 * Math.log10(v + 1e-6) + 54) / 54));
 
@@ -50,9 +50,10 @@ export function fader({ name, color, gain, onset, buttons, disabled, note }) {
   };
 }
 
-export function msButtons(app, i) {
-  const m = h('button', { title: `Mute (Shift+${i + 1})`, 'aria-label': `Mute ${LABEL[STEMS[i]]}`, onclick: () => app.mute(i) }, 'M');
-  const s = h('button', { title: `Solo (${i + 1})`, 'aria-label': `Solo ${LABEL[STEMS[i]]}`, onclick: () => app.solo(i) }, 'S');
+export function msButtons(app, song, i) {
+  const key = tracks(song).indexOf(i) + 1;
+  const m = h('button', { title: `Mute (Shift+${key})`, 'aria-label': `Mute ${LABEL[STEMS[i]]}`, onclick: () => app.mute(i) }, 'M');
+  const s = h('button', { title: `Solo (${key})`, 'aria-label': `Solo ${LABEL[STEMS[i]]}`, onclick: () => app.solo(i) }, 'S');
   return { el: h('div.ms', {}, m, s), show(x) { m.classList.toggle('on', x.mute); s.classList.toggle('on', x.solo); m.setAttribute('aria-pressed', x.mute); s.setAttribute('aria-pressed', x.solo); } };
 }
 
@@ -60,14 +61,15 @@ export class Mixer {
   constructor(page) {
     this.page = page;
     const { app, song } = page;
+    const shown = tracks(song);
     this.rows = STEMS.map((s, i) => {
       const live = song.info.live?.[s] !== false;
-      const ms = live ? msButtons(app, i) : null;
+      const ms = live ? msButtons(app, song, i) : null;
       const strip = fader({ name: LABEL[s], color: COLOR[s], gain: app.player.mix[i].gain, disabled: !live, note: live ? '' : 'Not in this song', buttons: ms?.el, onset: g => { app.player.set(i, { gain: g }); this.draw(i); app.keepMix(); } });
       const canvas = h('canvas');
-      return { el: h(`div.lane${live ? '' : '.absent'}`, {}, strip.el, h('div.pane', {}, canvas)), strip, canvas, ms, live };
+      return { el: h(`div.lane${live ? '' : '.absent'}`, { hidden: !shown.includes(i) }, strip.el, h('div.pane', {}, canvas)), strip, canvas, ms, live };
     });
-    const lanes = h('div.lanes.six', {}, ...this.rows.map(r => r.el));
+    const lanes = h('div.lanes.six', { style: { '--rows': shown.length } }, ...this.rows.map(r => r.el));
     page.timeline(lanes);
     this.el = h('div.deck', {}, lanes, page.scroll.el);
     this.sync();

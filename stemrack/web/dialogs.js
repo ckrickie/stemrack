@@ -1,5 +1,5 @@
 // Export and settings.
-import { h, api, toast, wait, STEMS, LABEL } from './ui.js';
+import { h, api, toast, wait, STEMS, QUALITY, LABEL } from './ui.js';
 
 const box = document.getElementById('dialog');
 
@@ -19,15 +19,15 @@ function folderField(app, value) {
   return { input, el: h('div.line', {}, input, app.state.native && pick) };
 }
 
-/** How long a split takes here, from what earlier songs took. Without a graphics card Best needs about 15 times as long as Fast. */
+/** How long a split takes here, from what earlier songs took. Four and six tracks take about the same, Best without a graphics card 15 times as long. */
 function takes(app, quality, seconds) {
-  const s = app.state.speed || {}, rate = s[quality] ?? (quality === 'best' && s.device === 'cpu' && s.fast ? s.fast * 15 : null);
+  const s = app.state.speed || {}, quick = s.four ?? s.fast, rate = s[quality] ?? (quality !== 'best' ? quick : s.device === 'cpu' && quick ? quick * 15 : null);
   if (rate == null) return '';
   const t = rate * seconds;
   return t < 90 ? `about ${Math.max(5, Math.round(t / 5) * 5)} seconds` : `about ${Math.round(t / 60)} minutes`;
 }
 
-const radio = (name, value, options, onchange) => h('div.radio', { role: 'radiogroup' }, ...options.map(([v, label]) => h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => onchange?.(v) }), label)));
+const radio = (name, value, options, onchange) => h('div.radio', { role: 'radiogroup', style: { 'grid-template-columns': `repeat(${options.length === 3 ? 3 : 2}, 1fr)` } }, ...options.map(([v, label]) => h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => onchange?.(v) }), label)));
 
 export function exportDialog(app) {
   const { settings } = app.state, { song } = app.page, hasMidi = song.has_midi;
@@ -75,8 +75,9 @@ export function settingsDialog(app) {
   const main = { label: 'Done', only: true, async run() { if (dir.input.value.trim() !== settings.export_dir) app.state.settings = await api('PUT', '/settings', { export_dir: dir.input.value }); box.close(); } };
   show('Settings', [
     h('div.field', {}, h('span.cap', {}, 'Export folder'), dir.el),
-    h('div.field', {}, h('span.cap', {}, 'Splitting'), radio('quality', settings.quality, [['auto', 'Automatic'], ['fast', 'Fast'], ['best', 'Best']], v => save({ quality: v })),
-      h('p', {}, `${runs} Best is clearly cleaner, above all for guitar and piano${gpu ? '.' : ', but slow without an NVIDIA card.'} ${takes(app, 'fast', 240) ? `A 4-minute song takes ${takes(app, 'fast', 240)} with Fast${takes(app, 'best', 240) ? ` and ${takes(app, 'best', 240)} with Best` : ''}. ` : ''}Automatic picks ${gpu ? 'Best' : 'Fast'} here.`)),
+    h('div.field', {}, h('span.cap', {}, 'Splitting'), radio('quality', settings.quality, [['auto', 'Automatic'], ...Object.entries(QUALITY)], v => save({ quality: v })),
+      h('p', {}, `4 tracks are vocals, drums, bass and everything else. The experimental 6 add guitar and piano but are less accurate, and those two often end up in each other's track. Best quality is the cleanest for all 6${gpu ? '.' : ', but slow without an NVIDIA card.'}`),
+      h('p', {}, `${runs} ${takes(app, 'four', 240) ? `A 4-minute song takes ${takes(app, 'four', 240)}${takes(app, 'best', 240) ? `, in best quality ${takes(app, 'best', 240)}` : ''}. ` : ''}Automatic picks ${QUALITY[gpu ? 'best' : 'four']} here.`)),
     h('div.field', {}, h('span.cap', {}, 'MIDI'), radio('midi', settings.midi_engine, [['auto', 'Automatic'], ['quick', 'Quick'], ['accurate', 'Accurate']], v => save({ midi_engine: v })),
       h('p', {}, gpu ? 'Accurate finds more notes and is fast on your card, so Automatic uses it for everything.' : 'Accurate finds more notes but is slow without an NVIDIA card. Automatic uses it for vocals and bass, where it matters most, and Quick for the chords.')),
     h('div.field', {}, h('span.cap', {}, 'Add-ons'), h('div.line', {}, h('button', { type: 'button', onclick: () => addonsDialog(app) }, app.state.addons.some(a => a.installed) ? 'Manage add-ons' : `Get ${app.state.addons.map(a => a.name).join(', ')}`), h('p', {}, 'Bigger extras. They stay off this PC until you install them.'))),
@@ -108,12 +109,16 @@ export function keysDialog() {
   show('Keyboard', [h('dl.keys', {},
     ...row(['Space'], 'Play and pause'), ...row(['\u2190', '\u2192'], 'One bar back or forward'), ...row(['Home'], 'Back to the start'),
     ...row(['L'], 'Loop the part that is playing'), ...row(['O'], 'Compare with the original'),
-    ...row(['1', 'to', '6'], 'Solo a track'), ...row(['Shift', '1', 'to', '6'], 'Mute a track'),
+    ...row(['1', 'to', '6'], 'Solo a track, from the top'), ...row(['Shift', '1', 'to', '6'], 'Mute a track'),
     ...row(['+', '\u2212'], 'Zoom in and out'), ...row(['Wheel'], 'Zoom at the mouse, with Shift it scrolls'))]);
 }
 
 export function againDialog(app) {
-  const { song } = app.page, to = song.quality === 'best' ? 'fast' : 'best', time = takes(app, to, song.info.seconds);
-  show('Split again', [h('p', {}, (to === 'fast' ? 'This song was split with Best. Splitting it with Fast makes the stems less clean.' : 'This song was split with Fast. Best separates guitar and piano much better.') + (time ? ` It takes ${time} on this PC.` : '')), h('p', {}, 'The MIDI has to be made again afterwards.')],
-    { label: `Split with ${to === 'best' ? 'Best' : 'Fast'}`, async run() { await api('POST', `/songs/${song.id}/split`, { quality: to }); box.close(); await app.poll(); } });
+  const { song } = app.page, others = Object.keys(QUALITY).filter(q => q !== song.quality);
+  let to = others.includes('best') ? 'best' : others[0];
+  const about = { four: 'Vocals, drums, bass and everything else in one track.', fast: 'Guitar and piano as well, but less accurate, and the two often end up in each other\'s track.', best: 'Guitar and piano as well, and the cleanest of all.' };
+  const says = h('p'), tell = () => { const time = takes(app, to, song.info.seconds); says.textContent = about[to] + (time ? ` It takes ${time} on this PC.` : ''); };
+  tell();
+  show('Split again', [h('p', {}, `This song was split into ${QUALITY[song.quality] || QUALITY.fast}.`), radio('again', to, others.map(q => [q, QUALITY[q]]), q => { to = q; tell(); }), says, h('p', {}, 'The MIDI has to be made again afterwards.')],
+    { label: 'Split again', async run() { await api('POST', `/songs/${song.id}/split`, { quality: to }); box.close(); await app.poll(); } });
 }

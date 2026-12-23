@@ -101,6 +101,9 @@ option { background: var(--well); }
 
 .time { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); background: var(--well); border-top: 1px solid var(--edge); }
 .time .corner { background: var(--bg); display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; padding: 0 9px 3px; color: var(--dim); font-size: 13px; line-height: 19px; }
+.time .corner { position: relative; }
+.corner .how { position: absolute; left: 13px; top: 7px; display: grid; justify-items: start; gap: 3px; color: var(--fog); }
+.corner .how button { height: 24px; padding: 0 9px; font-size: 13px; }
 .parts { position: relative; height: 62px; overflow: hidden; cursor: pointer; }
 .sec { position: absolute; top: 0; bottom: 0; background: #364249; border-right: 2px solid var(--well); padding: 5px 0 0 8px; overflow: hidden; white-space: nowrap; }
 .sec:hover { background: #3f4c54; }
@@ -132,7 +135,8 @@ option { background: var(--well); }
 .track .now { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
 
 .lanes { position: relative; display: grid; min-height: 0; background: var(--well); }
-.lanes.six { grid-template-rows: repeat(6, minmax(0, 1fr)); }
+.lanes.six { grid-template-rows: repeat(var(--rows, 6), minmax(0, 1fr)); }
+.lanes.six > [hidden] { display: none; }
 .lane { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); border-top: 1px solid var(--edge); min-height: 0; }
 .lane > .pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .lane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -216,7 +220,7 @@ dialog .end { display: flex; justify-content: flex-end; gap: 8px; align-items: c
 .addons h3 { font-size: 18px; font-weight: 650; margin: 0 0 4px; } .addons p, .addons span { color: var(--fog); }
 .addons .line { display: flex; align-items: center; gap: 12px; } .addons .work { grid-column: auto; display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; } .addons .work .bar { grid-column: 1 / -1; height: 10px; }
 kbd { font: 560 14px/1 Semi, sans-serif; background: var(--ridge); border-bottom: 2px solid var(--edge); border-radius: 3px; padding: 4px 7px 3px; white-space: nowrap; }
-.radio { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--well); padding: 3px; border-radius: 4px; }
+.radio { display: grid; background: var(--well); padding: 3px; border-radius: 4px; }
 .radio label { text-align: center; padding: 7px; border-radius: 3px; cursor: pointer; color: var(--fog); } .radio input { position: absolute; opacity: 0; pointer-events: none; }
 .radio label:has(:checked) { background: var(--ridge); color: var(--ink); font-weight: 620; } .radio label:has(:focus-visible) { outline: 2px solid var(--ink); }
 #toasts { position: fixed; right: 14px; bottom: 76px; display: grid; gap: 8px; z-index: 30; justify-items: end; }

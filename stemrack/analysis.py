@@ -114,13 +114,45 @@ def analyse(mix: np.ndarray, stems: np.ndarray, rms: np.ndarray, device: str, on
     g = G.build(*beat_logits(to_rate(mix, RATE), device), seconds)
     if g is not None and is_double_time(g, kick_envelope(stems[STEMS.index("drums")])):
         g = G.scale(g, 2)
-    maps = {}
+    maps, more = {}, None
+    alone = rms[[STEMS.index("guitar"), STEMS.index("piano")]].max() > 0             # or are they inside "other"?
     for i, s in enumerate(MELODIC):
         on_progress(0.35 + 0.11 * i, f"Listening to the {s}")
         maps[s] = note_maps(to_rate(stems[STEMS.index(s)], RATE)).note
     on_progress(0.92, "Reading key and parts")
+    if not alone:
+        more = texture({s: to_rate(stems[STEMS.index(s)], RATE) for s in S.STRUCK}, bar_edges(g, seconds)[0])
     base = {"seconds": seconds, "lufs": round(loudness(mix), 1)}
-    return {**base, **describe(g, maps, rms, seconds)}
+    return {**base, **describe(g, maps, rms, seconds, more)}
+
+
+def _spectra(x: np.ndarray, size: int, hop: int):
+    """Magnitudes (frames, bins) of a mono signal, a few thousand frames at a time."""
+    w = np.hanning(size + 1)[:-1].astype(np.float32)
+    x = np.pad(x, (0, max(0, size - len(x))))
+    view = np.lib.stride_tricks.sliding_window_view(x, size)[::hop]
+    for i in range(0, len(view), 4096):
+        yield (np.abs(np.fft.rfft(view[i:i + 4096] * w)) / w.sum()).astype(np.float32)
+
+
+def texture(mono: dict, edges: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """mono: name -> signal at RATE. Per bar: the power of "other" in six frequency bands, and how much every one of them strikes."""
+    def per_bar(v: np.ndarray, first: float, step: float) -> np.ndarray:
+        at = np.clip(np.searchsorted(first + step * np.arange(len(v)), edges), 0, len(v) - 1)
+        return np.stack([v[a:max(b, a + 1)].mean(0) for a, b in zip(at, at[1:])])
+
+    size, hop = 2048, 512
+    borders = np.round(np.array([60, 250, 500, 1000, 2000, 4000, RATE / 2]) * size / RATE).astype(int)
+    power = np.concatenate([np.stack([(m[:, a:b] ** 2).sum(1) for a, b in zip(borders, borders[1:])], 1) for m in _spectra(mono["other"], size, hop)])
+    struck = []
+    for x in mono.values():
+        rise, last = [], None
+        for m in _spectra(x, 1024, 256):
+            m = np.log1p(200 * m)
+            rise.append(np.maximum(np.diff(m, axis=0, prepend=m[:1] if last is None else last), 0).mean(1))
+            last = m[-1:]
+        struck.append(per_bar(np.concatenate(rise), 512 / RATE, 256 / RATE))
+    return per_bar(power, size / 2 / RATE, hop / RATE), np.stack(struck, 1)
 
 
 def bar_edges(g: G.Grid | None, seconds: float) -> tuple[np.ndarray, int]:
@@ -136,8 +168,8 @@ def bar_edges(g: G.Grid | None, seconds: float) -> tuple[np.ndarray, int]:
     return e, pickup
 
 
-def describe(g: G.Grid | None, maps: dict, rms: np.ndarray, seconds: float) -> dict:
-    """Grid + pitch maps + stem levels -> tempo, key, chords and parts."""
+def describe(g: G.Grid | None, maps: dict, rms: np.ndarray, seconds: float, more: tuple | None = None) -> dict:
+    """Grid + pitch maps + stem levels (+ texture()) -> tempo, key, chords and parts."""
     edges, pickup = bar_edges(g, seconds)
     frames = len(next(iter(maps.values())))
     level = {s: _frame_level(rms[STEMS.index(s)], frames) for s in MELODIC}
@@ -168,10 +200,11 @@ def describe(g: G.Grid | None, maps: dict, rms: np.ndarray, seconds: float) -> d
             chords.append({"start": float(half[i]), "end": float(half[i + 1]), "name": name})
 
     levels = S.bar_levels(rms, edges * 100)
-    feat = S.features(levels, chroma, keys)
+    plays = S.arrangement(levels, None if more is None else S.texture(*more, levels))
+    feat = S.features(plays, chroma, keys)
     cuts = [c + pickup for c in S.boundaries(feat[pickup:])]
     cuts[0] = 0
-    groups = S._groups(feat, cuts, chroma)
+    groups = S._groups(plays, cuts, chroma)
     names = S.name_parts(levels, cuts, groups, g.bpm if g is not None else None)
     whole = evidence.sum(0)
     parts = []

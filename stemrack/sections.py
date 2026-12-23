@@ -10,7 +10,7 @@ import numpy as np
 
 from . import STEMS
 
-FLOOR = -50.0            # dB below the loudest stem level that still counts as playing
+STRUCK = ("drums", "bass", "other")
 
 
 def bar_levels(rms: np.ndarray, edges: np.ndarray) -> np.ndarray:
@@ -57,22 +57,38 @@ def boundaries(feat: np.ndarray, shortest: int = 4, longest: int = 32, weight: f
     return cuts[::-1]
 
 
-def features(levels: np.ndarray, chroma: np.ndarray, keys: np.ndarray) -> np.ndarray:
-    """Per bar: how much each stem plays (smooth on/off plus level), the slow harmony, and the key."""
+def texture(bands: np.ndarray, struck: np.ndarray, levels: np.ndarray) -> np.ndarray:
+    """What still tells the parts of a song apart when guitar and piano are inside "other", per bar: the frequency bands of "other"
+    (power), and how much drums, bass and "other" strike compared with their usual. Twice as much counts like most of a stem coming in."""
+    db = 10 * np.log10(np.maximum(bands, 1e-12))
+    out = [0.5 * np.clip((db - np.percentile(db, 95, axis=0) + 30) / 30, 0, 1)]
+    for row, stem in zip(struck.T, STRUCK):
+        on = levels[:, STEMS.index(stem)] > -28
+        usual = np.median(row[on]) if on.sum() > 3 else 1.0
+        out.append((0.9 * np.where(on, np.clip(np.log2(np.maximum(row, 1e-9) / max(usual, 1e-9)), -1.5, 1.5), 0))[:, None])
+    return np.concatenate(out, 1)
+
+
+def arrangement(levels: np.ndarray, more: np.ndarray | None = None) -> np.ndarray:
+    """Per bar: how much each stem plays (smooth on/off plus level), and what texture() adds."""
     on = 1 / (1 + np.exp(-(levels + 32) / 4))
     lvl = np.clip((levels + 40) / 40, 0, 1)
-    f = np.concatenate([1.0 * on, 1.2 * lvl], 1)
-    med = np.array([np.median(f[max(0, i - 1):i + 2], 0) for i in range(len(f))])       # ignore one-bar fills
+    f = np.concatenate([1.0 * on, 1.2 * lvl] + ([] if more is None else [more]), 1)
+    return np.array([np.median(f[max(0, i - 1):i + 2], 0) for i in range(len(f))])       # ignore one-bar fills
+
+
+def features(plays: np.ndarray, chroma: np.ndarray, keys: np.ndarray) -> np.ndarray:
+    """Per bar: the arrangement, the slow harmony, and the key."""
     c = chroma / np.maximum(np.linalg.norm(chroma, axis=1, keepdims=True), 1e-9)
     slow = np.array([c[max(0, i - 3):i + 5].mean(0) for i in range(len(c))])
     key = np.zeros((len(keys), 24))
     key[np.arange(len(keys)), keys] = 0.45
-    return np.concatenate([med, 0.6 * slow, key], 1)
+    return np.concatenate([plays, 0.6 * slow, key], 1)
 
 
-def _groups(feat: np.ndarray, cuts: list[int], chroma: np.ndarray, limit: float = 0.62) -> list[int]:
+def _groups(plays: np.ndarray, cuts: list[int], chroma: np.ndarray, limit: float = 0.62) -> list[int]:
     """Parts that sound alike share a number (average linkage on arrangement and harmony)."""
-    means = [np.median(feat[a:b, :12], 0) for a, b in zip(cuts, cuts[1:])]
+    means = [np.median(plays[a:b], 0) for a, b in zip(cuts, cuts[1:])]
     harm = []
     for a, b in zip(cuts, cuts[1:]):
         v = np.maximum(chroma[a:b].sum(0), 0)
@@ -120,7 +136,7 @@ def name_parts(levels: np.ndarray, cuts: list[int], groups: list[int], bpm: floa
                     names[i] = "Chorus"
                 elif beats[i] < 0.35:
                     names[i] = "Vocal break" if i > first else "Verse"
-                elif i + 1 < n and groups[i + 1] == chorus and b - a <= 8 and i > 0 and i - 1 in sung and groups[i - 1] != groups[i]:
+                elif i + 1 < n and groups[i + 1] == chorus and b - a <= 8 and i > 0 and i - 1 in sung and groups[i - 1] not in (groups[i], chorus):
                     names[i] = "Pre-chorus"
                 elif len(by[groups[i]]) == 1 and i > first + 1:
                     names[i] = "Bridge"

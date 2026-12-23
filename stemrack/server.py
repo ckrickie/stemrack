@@ -389,8 +389,8 @@ def retry(song_id: str):
 
 @app.post("/api/songs/{song_id}/split")
 def split_again(song_id: str, quality: str = Body(..., embed=True)):
-    if quality not in ("fast", "best"):
-        raise ValueError("Quality is fast or best.")
+    if quality not in separate.MODELS:
+        raise ValueError(f"Quality is one of {', '.join(separate.MODELS)}.")
     library.load(song_id)
     return {"job": jobs.add(song_id, "split", _opts(quality=quality))["id"]}
 

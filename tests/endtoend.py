@@ -67,6 +67,14 @@ def score(truth, found, slack=0.06) -> float:
     return 2 * hits / max(1, len(truth) + len(found))
 
 
+def adds_up(sid: str) -> float:
+    """How loud the difference between the song and the sum of its tracks is, in dB below the song."""
+    raw = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/songs/{sid}/pcm?start={SR * 10}&count={SR * 3}", timeout=60).read()
+    pcm = np.frombuffer(raw, np.int16).reshape(14, -1) / 32768
+    mix, parts = pcm[12:], pcm[:12].reshape(6, 2, -1).sum(0)
+    return 10 * np.log10(((mix - parts) ** 2).mean() / (mix ** 2).mean())
+
+
 def main() -> int:
     keep = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(tempfile.mkdtemp(prefix="stemrack-e2e-"))
     home, web, out = keep / "home \u00fc", keep / "web", keep / "Export \u00e4\u5343"
@@ -89,7 +97,7 @@ def main() -> int:
                 break
             except OSError:
                 time.sleep(0.5)
-        call("PUT", "/settings", {"quality": "fast"})
+        call("PUT", "/settings", {"quality": "four"})
         print("Import from a link (yt-dlp), split and analyse", flush=True)
         sid = call("POST", "/import/url", {"url": f"http://127.0.0.1:{files.server_port}/Test_Artist%20-%20Known%20Song.mp3"})["id"]
         check(wait("import", sid)["state"] == "done", "import finished")
@@ -102,11 +110,9 @@ def main() -> int:
         check(info["key"]["key"] == truth["key"], f"key {info['key']['key']}")
         starts = [p["start"] for p in info["parts"]]
         check(all(min(abs(s - a) for s in starts) < 0.1 for a, _ in truth["parts"][1:]), "every change of the arrangement is a part border")
-        raw = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/songs/{sid}/pcm?start={SR * 10}&count={SR * 3}", timeout=60).read()
-        pcm = np.frombuffer(raw, np.int16).reshape(14, -1) / 32768
-        mix, parts = pcm[12:], pcm[:12].reshape(6, 2, -1).sum(0)
-        err = 10 * np.log10(((mix - parts) ** 2).mean() / (mix ** 2).mean())
-        check(err < -15, f"six stems add up to the song (error {err:.0f} dB)")
+        check(song["quality"] == "four" and not info["live"]["guitar"] and not info["live"]["piano"], "four tracks, no guitar and no piano")
+        err = adds_up(sid)
+        check(err < -15, f"the tracks add up to the song (error {err:.0f} dB)")
 
         print("Convert to MIDI", flush=True)
         call("POST", f"/songs/{sid}/midi", {"engine": "quick"})
@@ -126,6 +132,7 @@ def main() -> int:
         for f in r["files"]:
             print("     ", f)
         check(folder.is_dir() and any(f.endswith("all tracks.mid") for f in r["files"]), "files are where they should be")
+        check(not [f for f in r["files"] if "Guitar" in f or "Piano" in f], "nothing exported for guitar and piano")
         m = mido.MidiFile(next(folder.glob("*.mid")))
         tempo = next(e.tempo for e in m.tracks[0] if e.type == "set_tempo")
         drums = next(t for t in m.tracks if t.name == "Drums")
@@ -140,6 +147,13 @@ def main() -> int:
         check(abs(float(np.median(at))) < 0.015, f"MIDI kicks and exported drum audio line up (median {1000 * float(np.median(at)):.0f} ms)")
         beats = np.array(kicks) / (60 / truth["bpm"])
         check(np.abs(beats - np.round(beats)).max() < 0.01, "kicks sit on the project grid")
+
+        print("Split again into six tracks", flush=True)
+        call("POST", f"/songs/{sid}/split", {"quality": "fast"})
+        check(wait("split", sid)["state"] == "done", "second split finished")
+        song, err = call("GET", f"/songs/{sid}"), adds_up(sid)
+        check(song["quality"] == "fast" and err < -15, f"six tracks that add up to the song (error {err:.0f} dB)")
+        check(any(song["info"]["live"][s] for s in ("guitar", "piano")) and not song["has_midi"], "the keys have a track of their own now, and the old MIDI is gone")
     finally:
         app.terminate()
         app.wait(20)

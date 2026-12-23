@@ -1,8 +1,9 @@
 # Stemrack: free stem player and stem splitter for Windows
 
-Stemrack is an open-source **stem player** that splits any song into six tracks: vocals, drums, bass, guitar, piano and the rest.
-Paste a YouTube link or drop an MP3, then play, mute, solo and mix every stem on its own. It finds the **key and BPM** of every part
-of the song, turns the stems into **MIDI** laid out like an FL Studio project, and makes **karaoke** with lyrics timed to the word.
+Stemrack is an open-source **stem player** that splits any song into its tracks: vocals, drums, bass and the rest, or six with guitar
+and piano on their own. Paste a YouTube link or drop an MP3, then play, mute, solo and mix every stem on its own. It finds the **key
+and BPM** of every part of the song, turns the stems into **MIDI** laid out like an FL Studio project, and makes **karaoke** with lyrics
+timed to the word.
 
 Everything runs on your own PC. No account, no upload, no minutes to count.
 
@@ -39,6 +40,7 @@ To remove it, delete the folder `%USERPROFILE%\stemrack` and the shortcuts. Song
 | | |
 |---|---|
 | **Add a song** | Paste a link anywhere (Ctrl+V), drop files, or *Choose file*. Several files queue up. |
+| **4 or 6 tracks** | *4 tracks* is quick and accurate. *6 tracks, experimental* adds guitar and piano just as quickly, but is less accurate. *6 tracks, best quality* is the cleanest and wants an NVIDIA card. Choose in *Settings*, or for one song with *Split again* above its tracks. |
 | **Mix** | The header of a track is its fader and its meter: drag it sideways. The waveform grows and shrinks with it. *M* mutes, *S* solos. |
 | **Remove the vocals** | Mute *Vocals* for an instrumental, solo it for an acapella. *Export* saves what you hear as one file (WAV, FLAC or MP3), and every stem as its own. |
 | **Move along the song** | Drag the bar under the tracks, or one of its round ends to zoom, as in a video editor. While it plays, the view follows. |
@@ -84,10 +86,10 @@ in karaoke. Press **?** for the list.
 
 ## Questions
 
-**Is Stemrack free?** Yes, and there is nothing to unlock. Your own PC does the work, so there are no servers to pay for.
+**Is Stemrack free?** Yes. Your own PC does the work, so there are no servers to pay for.
 
-**Do I need an NVIDIA card?** No. On a normal PC without one, a 4-minute song took about 70 seconds with the *Fast* model. *Best* sounds
-cleaner, above all for guitar and piano, but takes far longer without a card.
+**Do I need an NVIDIA card?** No. Without one, two processor cores split a 4-minute song into 4 tracks in about 70 seconds. *6 tracks,
+best quality* sounds cleaner, but takes far longer without a card.
 
 **Is it an alternative to LALAL.AI, Moises or Fadr?** For splitting, practising, key, BPM and MIDI at home, yes. They run on servers:
 nothing to install, and they work on a phone. Stemrack runs on Windows, costs nothing and keeps your files on your PC.
@@ -101,8 +103,9 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
 - **Tempo and key.** On songs with a known grid the tempo is exact and bar lines are within 4 ms, at 200 BPM too. A key and its
   relative (A minor and C major) are easy to mix up; hover a part to see the second guess.
 - **Part names are guesses** from what plays and how loud. The borders are reliable, "Chorus" may not be.
-- **Splitting.** *Fast* is good for vocals, drums and bass, mediocre for guitar and piano. *Best* is clearly better there. Whatever a
-  model puts into none of the tracks goes to *Other*, so the six always add up to the song.
+- **Splitting.** *4 tracks* is good for vocals, drums and bass. *6 tracks, experimental* is usually less accurate: in 10 of 12 songs its
+  vocals were further from the best quality, and guitar and piano often end up in each other's track. *6 tracks, best quality* is clearly
+  the cleanest. Whatever a model puts into none of the tracks goes to *Other*, so they always add up to the song.
 - **MIDI.** Drums, bass and vocal lines come out well. Dense chords and distorted sounds give you a sketch with wrong notes in it.
 - **Lyrics timing.** In 12 songs with known timing (3,428 words in English, German, Spanish and French), 97 % of the words started within
   0.3 s of the truth and half of them within 0.04 s. The worst was a rock song whose singer is hard to understand, with 74 %.
@@ -115,8 +118,9 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
 | Step | Tool | Licence |
 |---|---|---|
 | Download | [yt-dlp](https://github.com/yt-dlp/yt-dlp) with Deno | Unlicense, MIT |
-| Split, fast | HTDemucs 6s through [unblend](https://github.com/Ryan5453/unblend) | code MIT, weights without a clear licence, [likely non-commercial](https://github.com/adefossez/demucs#license) |
-| Split, best | BS-RoFormer SW through unblend | code MIT, weights [labelled non-commercial](https://huggingface.co/Ryan5453/unblend) (CC BY-NC-SA 4.0) |
+| Split, 4 tracks | [SCNet](https://github.com/starrytong/SCNet) through [unblend](https://github.com/Ryan5453/unblend) | MIT, [weights included](https://github.com/starrytong/SCNet/issues/35) |
+| Split, 6 tracks, experimental | HTDemucs 6s through unblend | code MIT, weights without a clear licence, [likely non-commercial](https://github.com/adefossez/demucs#license) |
+| Split, 6 tracks, best quality | BS-RoFormer SW through unblend | code MIT, weights [without any licence](https://huggingface.co/Ryan5453/unblend) |
 | Beats | [Beat This!](https://github.com/CPJKU/beat_this), then straight-line fits for an exact grid | MIT |
 | Pitch, quick notes | [Basic Pitch](https://github.com/spotify/basic-pitch) network, own decoder | Apache-2.0 |
 | Accurate notes, drums | [Dettato](https://pypi.org/project/dettato/) | Apache-2.0 |
@@ -127,8 +131,8 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
 The app is a small local server (`127.0.0.1` only) with a web page in its own window. Heavy work runs in a separate process, so
 graphics memory is free again as soon as a song is done. Songs live in `%LOCALAPPDATA%\Stemrack`, about 25 MB per minute of music.
 
-The weights of the fast separation model come without a clear licence, those of the best one are labelled non-commercial. They are fine for playing around at home; they are not part of
-this repository and nothing here gives you rights to them, least of all for a product you sell. Only download songs you may download.
+The weights of the two models for six tracks come without a clear licence. They are fine for playing around at home; they are not part
+of this repository and nothing here gives you rights to them, least of all for a product you sell. Only download songs you may download.
 
 The song in the pictures, "Slow Train", is made for this project: melody, words, voice and picture.
 

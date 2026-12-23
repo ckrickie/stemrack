@@ -1,10 +1,8 @@
 // One song: what it is, its parts on a timeline, and below that the mixer or the MIDI.
-import { h, api, toast, clock, tempo, surface, alpha, View, Beats, STEMS, COLOR, INK, FOG, DIM, EDGE } from './ui.js';
+import { h, api, toast, clock, tempo, surface, alpha, View, Beats, STEMS, tracks, QUALITY, COLOR, INK, FOG, DIM, EDGE } from './ui.js';
 import { Mixer } from './mixer.js';
 import { Midi } from './midi.js';
 import { ScrollBar } from './scroll.js';
-
-const QUALITY = { fast: 'Fast', best: 'Best' };
 
 /** The chords a part goes round in: one turn when they repeat, otherwise all of them. */
 function turn(chords, part) {
@@ -55,7 +53,8 @@ export class SongPage {
     this.partsBox = h('div.parts');
     this.ruler = h('canvas');
     this.rulerBox = h('div.ruler', { title: 'Click to jump, drag to loop' }, this.ruler);
-    this.time = h('div.time', {}, h('div.corner', {}, h('span', {}, 'Bars'), h('span', {}, 'Chords')),
+    this.how = h('span');
+    this.time = h('div.time', {}, h('div.corner', {}, h('div.how', {}, this.how, h('button', { title: 'Split this song into other tracks', onclick: () => app.splitAgain() }, 'Split again')), h('span', {}, 'Bars'), h('span', {}, 'Chords')),
       h('div', { style: { position: 'relative', 'min-width': 0 } }, this.partsBox, this.rulerBox));
     this.timeline(this.time, true);
     this.body = h('div', { style: { 'min-height': 0, display: 'grid' } });
@@ -71,8 +70,8 @@ export class SongPage {
   facts() {
     const { song } = this, { info } = song, g = info.grid;
     this.title.textContent = song.title;
-    this.sub.replaceChildren(...[song.artist, clock(info.seconds), g ? `${tempo(g.bpm)} BPM${g.steady ? '' : ', changes'}` : 'no steady beat', g && `${g.meter}/4`, info.key.key, `${info.lufs} LUFS`.replace('-', '\u2212')].filter(Boolean).join(',  '), ' ',
-      h('button.ghost', { style: { padding: '0 6px' }, title: 'Split this song again with the other model', onclick: () => this.app.splitAgain() }, `Split: ${QUALITY[song.quality]}`));
+    this.sub.textContent = [song.artist, clock(info.seconds), g ? `${tempo(g.bpm)} BPM${g.steady ? '' : ', changes'}` : 'no steady beat', g && `${g.meter}/4`, info.key.key, `${info.lufs} LUFS`.replace('-', '\u2212')].filter(Boolean).join(',  ');
+    this.how.textContent = QUALITY[song.quality] || '';
     this.half.classList.toggle('on', song.tempo_factor === 0.5);
     this.twice.classList.toggle('on', song.tempo_factor === 2);
   }
@@ -87,7 +86,7 @@ export class SongPage {
       const title = `${p.name}, ${clock(p.start)} to ${clock(p.end)}\n${p.key} (Camelot ${p.camelot}), next best guess ${p.second}\n${p.bpm != null ? tempo(p.bpm) + ' BPM, ' : ''}${p.bars || '?'} bars\nClick to jump, Shift+click to loop, double-click to rename`;
       return h('div.sec', { title, onclick: e => (e.shiftKey ? this.loopPart(i) : this.app.seek(p.start)), ondblclick: () => this.renamePart(i) },
         h('b', {}, p.name), line,
-        h('i', {}, ...STEMS.map(s => h('u', { style: { background: COLOR[s], height: `${Math.max(0, Math.min(1, (p.levels[s] + 34) / 34)) * 100}%` } }))));
+        h('i', {}, ...tracks(this.song).map(k => h('u', { style: { background: COLOR[STEMS[k]], height: `${Math.max(0, Math.min(1, (p.levels[STEMS[k]] + 34) / 34)) * 100}%` } }))));
     });
     this.partsBox.replaceChildren(...this.parts);
   }

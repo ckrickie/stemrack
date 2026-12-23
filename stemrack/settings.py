@@ -9,7 +9,7 @@ import threading
 from .paths import data_dir, music_dir
 
 CHOICES = {
-    "quality": ("auto", "fast", "best"),        # auto = best with an NVIDIA GPU, else fast
+    "quality": ("auto", "four", "fast", "best"),        # auto = best with an NVIDIA GPU, else four
     "midi_engine": ("auto", "quick", "accurate"),
     "audio_format": ("wav", "flac", "mp3"),
     "quantize": ("off", "1/8", "1/16", "1/16t", "1/32"),

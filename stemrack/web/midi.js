@@ -1,5 +1,5 @@
 // The MIDI page, laid out like a beat-making program: playlist with pattern clips on top, channel rack and piano roll below.
-import { h, api, toast, wait, surface, alpha, STEMS, LABEL, COLOR, INK, FOG, DIM, WELL, EDGE } from './ui.js';
+import { h, api, toast, wait, surface, alpha, STEMS, tracks, LABEL, COLOR, INK, FOG, DIM, WELL, EDGE } from './ui.js';
 import { msButtons } from './mixer.js';
 
 const GRID = { off: 'Off', '1/8': '1/8', '1/16': '1/16', '1/16t': '1/16 triplet', '1/32': '1/32' };
@@ -68,13 +68,13 @@ export class Midi {
   }
 
   build() {
-    const { page, app } = this;
+    const { page, app } = this, shown = tracks(page.song);
     this.rows = this.data.tracks.map((t, i) => {
-      const ms = t.notes.length ? msButtons(app, i) : null, canvas = h('canvas');
+      const ms = t.notes.length ? msButtons(app, page.song, i) : null, canvas = h('canvas');
       const strip = h('div.strip', { style: { '--c': COLOR[t.stem] }, onclick: e => !e.target.closest('button') && this.pick(i) }, h('div.fill'), h('div.label', {}, h('b', {}, t.name)), ms?.el);
-      return { el: h('div.lane', { onpointerdown: () => this.pick(i) }, strip, h('div.pane', {}, canvas)), canvas, ms };
+      return { el: h('div.lane', { hidden: !shown.includes(i), onpointerdown: () => this.pick(i) }, strip, h('div.pane', {}, canvas)), canvas, ms };
     });
-    const lanes = h('div.lanes.six', {}, ...this.rows.map(r => r.el));
+    const lanes = h('div.lanes.six', { style: { '--rows': shown.length } }, ...this.rows.map(r => r.el));
     page.timeline(lanes);
     this.rack = h('canvas', { style: { cursor: 'pointer' } });
     this.rackBox = h('div.rackbox', {}, this.rack);

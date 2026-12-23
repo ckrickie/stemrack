@@ -144,8 +144,37 @@ def test_parts_follow_the_arrangement():
         levels[a:b, STEMS.index("drums")] = -3
         levels[a:b, STEMS.index("bass")] = -5
     levels[8:24, 0] = -4
-    f = sections.features(levels, np.tile(np.eye(12)[0], (40, 1)), np.zeros(40, int))
+    f = sections.features(sections.arrangement(levels), np.tile(np.eye(12)[0], (40, 1)), np.zeros(40, int))
     assert sections.boundaries(f) == [0, 8, 24, 32, 40]
+
+
+def test_parts_when_guitar_and_piano_are_inside_other():
+    """Everything plays all the time, only the drums strike twice as often in the chorus and "other" gets brighter."""
+    levels = np.full((32, 6), -5.0)
+    levels[:, [STEMS.index("guitar"), STEMS.index("piano")]] = -80
+    struck, bands = np.full((32, 3), 0.01), np.tile([1.0, 1.0, 1.0, 0.1, 0.01, 0.001], (32, 1))
+    for a, b in ((8, 16), (24, 32)):
+        struck[a:b, 0] *= 2
+        bands[a:b, 4:] *= 10
+    more = sections.texture(bands, struck, levels)
+    where = lambda plays: sections.boundaries(sections.features(plays, np.tile(np.eye(12)[0], (32, 1)), np.zeros(32, int)))  # noqa: E731
+    assert where(sections.arrangement(levels)) == [0, 32]
+    plays = sections.arrangement(levels, more)
+    assert where(plays) == [0, 8, 16, 24, 32]
+    assert sections._groups(plays, [0, 8, 16, 24, 32], np.ones((32, 12))) == [0, 1, 0, 1]
+
+
+def test_texture_hears_pitch_and_strokes():
+    t = np.arange(8 * 22050) / 22050
+    other = np.where(t < 4, np.sin(2 * np.pi * 150 * t), np.sin(2 * np.pi * 3000 * t)).astype(np.float32)
+    drums = np.zeros_like(other)
+    for at in np.concatenate([np.arange(0, 4, 0.5), np.arange(4, 8, 0.25)]):
+        i = int(at * 22050)
+        drums[i:i + 500] = np.random.default_rng(1).normal(0, 0.2, 500)
+    bands, struck = analysis.texture({"drums": drums, "bass": drums * 0, "other": other}, np.arange(0, 9, 2.0))
+    assert bands.shape == (4, 6) and struck.shape == (4, 3)
+    assert list(bands.argmax(1)) == [0, 0, 4, 4]
+    assert struck[3, 0] / struck[1, 0] == pytest.approx(2, abs=0.1) and not struck[:, 1].any()
 
 
 # ---------------------------------------------------------------- notes and files
@@ -404,7 +433,7 @@ def test_the_six_tracks_add_up_to_the_song(tmp_path, monkeypatch):
     assert separate.complete_files(tmp_path, {}) and (tmp_path / "other.flac").read_bytes() == first
 
 
-def test_best_falls_back_to_fast_only_when_automatic(monkeypatch, tmp_path):
+def test_best_falls_back_to_four_tracks_only_when_automatic(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
     from stemrack import separate
@@ -419,7 +448,8 @@ def test_best_falls_back_to_fast_only_when_automatic(monkeypatch, tmp_path):
 
     monkeypatch.setattr(separate, "split", split)
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=SimpleNamespace(empty_cache=lambda: None)))
-    assert separate.split_auto(None, "auto", "cuda", tmp_path) == ("stems", "fast") and used == ["best", "fast"]
+    assert separate.split_auto(None, "auto", "cuda", tmp_path) == ("stems", "four") and used == ["best", "four"]
     with pytest.raises(RuntimeError):
         separate.split_auto(None, "best", "cuda", tmp_path)
-    assert separate.split_auto(None, "auto", "cpu", tmp_path) == ("stems", "fast")
+    assert separate.split_auto(None, "auto", "cpu", tmp_path) == ("stems", "four")
+    assert separate.split_auto(None, "fast", "cpu", tmp_path) == ("stems", "fast")

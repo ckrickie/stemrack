@@ -1,5 +1,9 @@
 // Small helpers shared by all pages.
 export const STEMS = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'];
+/** The tracks a song was split into, as places in STEMS: all six, or four with guitar and piano inside "Other". */
+export const tracks = song => STEMS.flatMap((s, i) => (song.quality === 'four' && (s === 'guitar' || s === 'piano') ? [] : [i]));
+/** fast says what it is: quick, with two tracks more, and not very exact. */
+export const QUALITY = { four: '4 tracks', fast: '6 tracks, experimental', best: '6 tracks, best quality' };
 export const LABEL = { vocals: 'Vocals', drums: 'Drums', bass: 'Bass', guitar: 'Guitar', piano: 'Piano', other: 'Other' };
 const css = getComputedStyle(document.documentElement);
 export const COLOR = Object.fromEntries(STEMS.map(s => [s, css.getPropertyValue(`--${s}`).trim()]));

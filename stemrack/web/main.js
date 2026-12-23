@@ -1,5 +1,5 @@
 // The app: keeps the server's state, switches between the list and a song, and runs the transport.
-import { h, api, toast, clock, remember, wait, STEMS, toGain } from './ui.js';
+import { h, api, toast, clock, remember, wait, STEMS, tracks, toGain } from './ui.js';
 import { Player } from './player.js';
 import { Home } from './home.js';
 import { SongPage } from './song.js';
@@ -230,7 +230,7 @@ class App {
       if (e.key === '?' && !e.target.closest('input, select, textarea, dialog')) { keysDialog(); return; }
       if (!this.page || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, dialog')) return;
       const n = /^Digit([1-6])$/.exec(e.code), { beats } = this.page, t = this.player.time();
-      if (n) { if (e.shiftKey) this.mute(n[1] - 1); else this.solo(n[1] - 1); }
+      if (n) { const i = tracks(this.page.song)[n[1] - 1]; if (i != null) { if (e.shiftKey) this.mute(i); else this.solo(i); } }
       else if (e.code === 'Space') { if (e.target.closest('button') && !e.target.closest('.play')) e.target.blur(); this.toggle(); }
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         const b = beats.bar(beats.beat(t)), back = beats.beat(t) - b.from < 0.4 ? beats.bar(b.from - 0.5).from : b.from;

@@ -1,6 +1,6 @@
-"""Stemrack: split a song into six stems, read its key and tempo per section, turn it into MIDI."""
+"""Stemrack: split a song into its stems, read its key and tempo per section, turn it into MIDI."""
 
-__version__ = "1.3.1"
+__version__ = "1.4.0"
 
 #: Track order everywhere: files, mixer, MIDI.
 STEMS = ("vocals", "drums", "bass", "guitar", "piano", "other")

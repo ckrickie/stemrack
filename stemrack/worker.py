@@ -93,7 +93,8 @@ def do_split(song: dict, folder: Path, opts: dict, start: float = 0.02, resume: 
         stems = _read_stems(folder, len(mix), gain, Stage(start + 0.02, split_to, "Reading the finished stems"))
     else:
         stage = Stage(start + 0.02, split_to, "Loading the separation model" + ("" if opts.get("warm") else " (downloads it the first time)"))
-        stems, quality = separate.split_auto(mix, opts.get("quality", "auto"), device, folder, lambda p: stage(p, "Splitting into 6 stems"))
+        many = separate.tracks(separate.pick_quality(opts.get("quality", "auto"), device))
+        stems, quality = separate.split_auto(mix, opts.get("quality", "auto"), device, folder, lambda p: stage(p, f"Splitting into {many} tracks"))
         Stage(split_to, split_to + 0.03, "Saving the stems")
         gain = separate.write_flac(folder, stems, mix)
         separate.write_peaks(folder, stems, gain)
@@ -174,18 +175,17 @@ def do_midi(song: dict, folder: Path, opts: dict) -> None:
 def fetch_models(best: bool | None = None) -> bool:
     """Download every network once, so the first song does not have to wait. Called by the installer. True when all are here."""
     from dettato.drums import DrumTranscriber
-    from unblend import Separator
 
     from . import analysis
-    from .separate import MODELS, pick_device
+    from .separate import pick_device, separator
     from .transcribe import Dettato
 
     device = pick_device()
     print(f"Stemrack will run on: {device}", flush=True)
-    jobs = [("beat tracker (81 MB)", analysis.beat_model), ("fast separation (55 MB)", lambda: Separator(MODELS["fast"], device="cpu")),
+    jobs = [("beat tracker (81 MB)", analysis.beat_model), ("separation into four tracks (42 MB)", lambda: separator("four", "cpu")),
             ("drum notes", lambda: DrumTranscriber.from_pretrained("cpu")), ("vocal and bass notes", lambda: Dettato("cpu"))]
     if best if best is not None else device == "cuda":
-        jobs.append(("best separation (700 MB)", lambda: Separator(MODELS["best"], device="cpu")))
+        jobs.append(("best separation (700 MB)", lambda: separator("best", "cpu")))
     missing = 0
     for name, get in jobs:
         print(f"  {name} ...", flush=True)
@@ -213,7 +213,7 @@ def explain(e: BaseException) -> str:
         if isinstance(x, OSError) and getattr(x, "errno", None) == 28:
             return "The disk is full."
     if "out of memory" in text:
-        return "The graphics card ran out of memory. Close games and other programs, or choose Fast in Settings."
+        return "The graphics card ran out of memory. Close games and other programs, or choose 4 tracks in Settings."
     if "certificate" in text and "ssl" in text:
         return "A model could not be downloaded because this PC does not trust the server's certificate. Check for updates in Settings, then try again."
     if any(w in text for w in ("connection", "resolve", "timed out", "urlopen", "http error", "offline", "getaddrinfo")):

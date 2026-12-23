@@ -1,4 +1,4 @@
-"""Six-stem separation with unblend: HTDemucs 6s (fast) or BS-RoFormer SW (best)."""
+"""Separation with unblend. Four tracks: SCNet (four). Six: HTDemucs 6s (fast) or BS-RoFormer SW (best)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,12 @@ from . import SR, STEMS
 from .paths import data_dir
 
 log = logging.getLogger("stemrack")
-MODELS = {"fast": "htdemucs_6s", "best": "bs_roformer_sw"}
+# four: vocals, drums, bass and the rest. fast and best: guitar and piano as tracks of their own
+MODELS = {"four": "scnet", "fast": "htdemucs_6s", "best": "bs_roformer_sw"}
+# SCNet as its author released it. He confirmed that the MIT licence covers the trained model: https://github.com/starrytong/SCNet/issues/35
+# His larger one under the same licence is about 1.4 dB cleaner and takes four times as long (dims 4, 64, 128, 256; band_SR 0.225, 0.372, 0.403).
+SCNET = ("https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.6/scnet_checkpoint_musdb18.ckpt",
+         "1bc0d1abb20bfdf966dcd07637bafd03e4bc13653d09ef18bc9b3e342eafe2aa")
 OTHER = STEMS.index("other")
 BLOCK_S = 360          # longer songs are split in blocks so memory stays flat
 FADE_S = 2.0
@@ -31,7 +36,33 @@ def pick_device() -> str:
 
 
 def pick_quality(setting: str, device: str) -> str:
-    return setting if setting in MODELS else ("best" if device == "cuda" else "fast")
+    return setting if setting in MODELS else ("best" if device == "cuda" else "four")
+
+
+def tracks(quality: str) -> int:
+    return 4 if quality == "four" else len(STEMS)
+
+
+def separator(quality: str, device: str):
+    """The model, downloaded the first time."""
+    from unblend import Separator
+
+    return Separator(_scnet() if quality == "four" else MODELS[quality], device=device, custom_kernels=False)      # no compiler needed, same result
+
+
+def _scnet():
+    from unblend.importer import build_and_verify, read_tensors
+
+    from . import net
+
+    path = data_dir() / "models" / "scnet.ckpt"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        net.fetch([SCNET[0]], path, SCNET[1])
+    config = {"audio_channels": 2, "dims": [4, 32, 64, 128], "nfft": 4096, "hop_size": 1024, "win_size": 4096, "normalized": True,
+              "band_SR": [0.175, 0.392, 0.433], "band_stride": [1, 4, 16], "band_kernel": [3, 4, 16], "conv_depths": [3, 2, 1],
+              "compress": 4, "conv_kernel": 3, "num_dplayer": 6, "expand": 1, "external_normalization": True}
+    return build_and_verify("scnet", config, sources=["drums", "bass", "other", "vocals"], samplerate=SR, segment_samples=485100, state=read_tensors(path))
 
 
 def blocks(n: int, size: int, fade: int) -> list[tuple[int, int]]:
@@ -49,12 +80,12 @@ def blocks(n: int, size: int, fade: int) -> list[tuple[int, int]]:
 
 
 def split(mix: np.ndarray, quality: str, device: str, folder: Path, on_progress=lambda p: None) -> np.ndarray:
-    """mix (n, 2) float32 -> memory-mapped (6, n, 2) float32 in STEMS order, same scale as the mix."""
+    """mix (n, 2) float32 -> memory-mapped (6, n, 2) float32 in STEMS order, same scale as the mix. With four tracks, guitar and
+    piano stay silent."""
     import torch
-    from unblend import Separator
 
     n = len(mix)
-    sep = Separator(MODELS[quality], device=device, custom_kernels=False)      # no compiler needed, same result
+    sep = separator(quality, device)
     out = np.lib.format.open_memmap(folder / "stems.npy", mode="w+", dtype=np.float32, shape=(len(STEMS), n, 2))
     spans = blocks(n, BLOCK_S * SR, int(FADE_S * SR))
     done, began = 0.0, time.time()
@@ -71,6 +102,8 @@ def split(mix: np.ndarray, quality: str, device: str, folder: Path, on_progress=
         fade = int(FADE_S * SR) if i else 0
         ramp = np.linspace(0, 1, fade, dtype=np.float32)[:, None]
         for k, name in enumerate(STEMS):
+            if name not in r.sources:
+                continue
             y = r.sources[name].float().cpu().numpy().T
             if fade:
                 out[k, a:a + fade] = out[k, a:a + fade] * (1 - ramp) + y[:fade] * ramp
@@ -131,15 +164,15 @@ def complete_files(folder: Path, known: dict) -> bool:
 
 
 def split_auto(mix: np.ndarray, setting: str, device: str, folder: Path, on_progress=lambda p: None) -> tuple[np.ndarray, str]:
-    """split() with the quality the setting means. When Automatic chose Best and the graphics card is too full for it, Fast
-    does the job. -> (stems, quality used)"""
+    """split() with the quality the setting means. When Automatic chose Best and the graphics card is too full for it, four tracks
+    do the job. -> (stems, quality used)"""
     quality = pick_quality(setting, device)
     try:
         return split(mix, quality, device, folder, on_progress), quality
     except RuntimeError as e:                            # torch raises out of memory as a RuntimeError
         if quality != "best" or setting == "best" or "out of memory" not in str(e).lower():
             raise
-        log.warning("Best does not fit on the graphics card, using Fast: %s", e)
+        log.warning("Best does not fit on the graphics card, making four tracks: %s", e)
     import gc
 
     gc.collect()
@@ -147,11 +180,11 @@ def split_auto(mix: np.ndarray, setting: str, device: str, folder: Path, on_prog
         import torch
 
         torch.cuda.empty_cache()
-    return split(mix, "fast", device, folder, on_progress), "fast"
+    return split(mix, "four", device, folder, on_progress), "four"
 
 
 def speeds() -> dict:
-    """Measured on this computer: {"fast": seconds of work per second of music, "best": ..., "device": ...}."""
+    """Measured on this computer: {"four": seconds of work per second of music, "fast": ..., "best": ..., "device": ...}."""
     try:
         return json.loads((data_dir() / "speed.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
