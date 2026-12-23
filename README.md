@@ -107,8 +107,8 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
   vocals were further from the best quality, and guitar and piano often end up in each other's track. *6 tracks, best quality* is clearly
   the cleanest. Whatever a model puts into none of the tracks goes to *Other*, so they always add up to the song.
 - **MIDI.** Drums, bass and vocal lines come out well. Dense chords and distorted sounds give you a sketch with wrong notes in it.
-- **Lyrics timing.** In 12 songs with known timing (3,428 words in English, German, Spanish and French), 97 % of the words started within
-  0.3 s of the truth and half of them within 0.04 s. The worst was a rock song whose singer is hard to understand, with 74 %.
+- **Lyrics timing.** In 12 songs with known timing (3,428 words in English, German, Spanish and French), 96 % of the words started within
+  0.3 s of the truth and half of them within 0.04 s. The worst was a rock song whose singer is hard to understand, with 79 %.
 - **Lyrics by ear** have mistakes, about every fifth word in ordinary songs, more when the singer is hard to understand. *Edit lyrics*
   corrects them and times them again in seconds.
 - **YouTube** changes often. When a download fails, press *Check for updates* in Settings, which also renews the downloader.
