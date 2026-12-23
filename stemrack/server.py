@@ -18,7 +18,7 @@ from fastapi import Body, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import SR, STEMS, __version__, library, media, midi, separate, settings, updates
+from . import SR, STEMS, __version__, addons, library, media, midi, separate, settings, updates
 from .export import export
 from .jobs import Jobs
 from .media import MediaError
@@ -37,6 +37,7 @@ class Bridge:
     """What only the native window can do. Empty when the page runs in a normal browser."""
 
     window = None
+    full = False                 # fills the screen
     quit = None                  # closes the program
     watch = None                 # updates.Watch, unless the program runs without a window
     news = None                  # after an update: which one, or what went wrong
@@ -111,6 +112,12 @@ def _keep_downloader_fresh() -> None:
 def start_background() -> None:
     threading.Thread(target=_find_gpu, daemon=True).start()
     threading.Thread(target=_keep_downloader_fresh, daemon=True).start()
+    addons.web()
+    addons.load_all()
+    if settings.load()["auto_update"]:
+        for a in addons.known():                         # an update of Stemrack brought a version that needs other packages
+            if a["outdated"]:
+                jobs.add("-", "addon", {"name": a["id"]})
     for s in library.everything():                       # closed while a song was being split
         if s["status"] in ("waiting", "working"):
             library.update(s["id"], status="failed", error="Stemrack was closed before this song was finished.")
@@ -144,7 +151,11 @@ def selftest(report: dict = Body(...)):
 
 @app.get("/api/state")
 def state():
-    return {"version": __version__, "commit": _commit(), "songs": library.everything(), "jobs": jobs.snapshot(), "settings": settings.load(),
+    extras = addons.known()
+    for a in extras:
+        if a["installed"]:                               # just now, perhaps
+            addons.load(a["id"])
+    return {"addons": extras, "version": __version__, "commit": _commit(), "songs": library.everything(), "jobs": jobs.snapshot(), "settings": settings.load(),
             "choices": settings.CHOICES, "device": _gpu or None, "speed": separate.speeds(), "native": bridge.window is not None, "stems": STEMS, "update": _update_state()}
 
 
@@ -224,6 +235,30 @@ def update():
             updates.notes(downloader=time.time())
             said.append(updates.renew_downloader() or "")
     return {"message": " ".join(x for x in said if x), "restart": False}
+
+
+@app.post("/api/addons/{name}")
+def install_addon(name: str):
+    if name not in {a["id"] for a in addons.known()}:
+        raise ValueError("There is no such add-on.")
+    return {"job": jobs.add("-", "addon", {"name": name})["id"]}
+
+
+@app.delete("/api/addons/{name}")
+def remove_addon(name: str):
+    if jobs.now or jobs.queue:
+        raise HTTPException(409, "Stemrack is still working. Remove it when that is finished.")
+    addons.remove(name)
+    return {"ok": True}
+
+
+@app.post("/api/fullscreen")
+def fullscreen(on: bool = Body(..., embed=True)):
+    """The page can only fill its window. The window itself has to grow, too."""
+    if bridge.window is not None and on != bridge.full:
+        bridge.window.toggle_fullscreen()
+        bridge.full = on
+    return {"ok": True}
 
 
 @app.post("/api/quit")
@@ -413,4 +448,5 @@ def pcm(song_id: str, start: int, count: int):
     return Response(out.tobytes(), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
+app.mount("/addons", addons.app)
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

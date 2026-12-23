@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { Home } from './home.js';
 import { SongPage } from './song.js';
 import { fader } from './mixer.js';
-import { exportDialog, settingsDialog, againDialog, keysDialog } from './dialogs.js';
+import { exportDialog, settingsDialog, againDialog, keysDialog, addonsDialog } from './dialogs.js';
 
 const $ = id => document.getElementById(id);
 const ICON = { play: '<svg viewBox="0 0 20 20"><path d="M4 2l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 20 20"><path d="M4 2h4.5v16H4zM11.5 2H16v16h-4.5z"/></svg>' };
@@ -46,10 +46,11 @@ class App {
     }
     if (!this.page) this.home.update();
     this.page?.pane?.progress?.();
+    this.addons?.();                                       // the dialog, while it is open
     const now = s.jobs.find(j => j.state === 'running'), b = $('busy');
     b.hidden = !now || (!this.page);
     if (now && this.page) {
-      const song = s.songs.find(x => x.id === now.song), what = { import: 'Splitting', split: 'Splitting', midi: 'Writing notes for' }[now.action];
+      const song = s.songs.find(x => x.id === now.song) || (now.action === 'addon' && { title: 'an add-on' }), what = { import: 'Splitting', split: 'Splitting', midi: 'Writing notes for', addon: 'Installing' }[now.action] || 'Working on';
       b.replaceChildren(h('i', {}, h('b', { style: { width: `${now.p * 100}%` } })), h('span', {}, `${what} ${song?.title || 'a song'}${now.left ? ', ' + wait(now.left) : ''}`));
     }
   }
@@ -79,6 +80,10 @@ class App {
       return;
     }
     if (j.state !== 'done') return;
+    if (j.action === 'addon') { toast('The add-on is ready.'); this.page?.buildTabs(this.wanted); this.wanted = null; return; }
+    if (this.page?.pane.jobOver?.(j)) return;
+    const extra = this.state.addons.find(a => a.actions.includes(j.action));
+    if (extra) { toast(`${extra.name}: ${song?.title || 'the song'} is ready.`, { label: 'Open', run: () => { this.lastTab = extra.id; this.open(j.song); } }, 10); return; }
     if (j.action === 'midi' && here) { this.page.song.has_midi = true; this.page.tab('midi'); return; }
     if (j.action === 'split' && here) { await this.open(j.song); toast('Split again. Listen to the difference.'); return; }
     if (j.action === 'import') {
@@ -117,6 +122,8 @@ class App {
 
   exportDialog() { exportDialog(this); }
   splitAgain() { againDialog(this); }
+  openFolder(path) { return api('POST', '/open', { what: path }).catch(e => toast(e.message)); }
+  addonsDialog() { addonsDialog(this); }
 
   // ---------------------------------------------------------------- adding songs
   async addUrl(text) {
@@ -221,7 +228,7 @@ class App {
     });
     addEventListener('keydown', e => {
       if (e.key === '?' && !e.target.closest('input, select, textarea, dialog')) { keysDialog(); return; }
-      if (!this.page || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, dialog')) return;
+      if (!this.page || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, dialog')) return;
       const n = /^Digit([1-6])$/.exec(e.code), { beats } = this.page, t = this.player.time();
       if (n) { if (e.shiftKey) this.mute(n[1] - 1); else this.solo(n[1] - 1); }
       else if (e.code === 'Space') { if (e.target.closest('button') && !e.target.closest('.play')) e.target.blur(); this.toggle(); }

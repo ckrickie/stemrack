@@ -1,5 +1,5 @@
 // Export and settings.
-import { h, api, toast } from './ui.js';
+import { h, api, toast, wait } from './ui.js';
 
 const box = document.getElementById('dialog');
 
@@ -75,8 +75,28 @@ export function settingsDialog(app) {
       h('p', {}, `${runs} Best is clearly cleaner, above all for guitar and piano${gpu ? '.' : ', but slow without an NVIDIA card.'} ${takes(app, 'fast', 240) ? `A 4-minute song takes ${takes(app, 'fast', 240)} with Fast${takes(app, 'best', 240) ? ` and ${takes(app, 'best', 240)} with Best` : ''}. ` : ''}Automatic picks ${gpu ? 'Best' : 'Fast'} here.`)),
     h('div.field', {}, h('span.cap', {}, 'MIDI'), radio('midi', settings.midi_engine, [['auto', 'Automatic'], ['quick', 'Quick'], ['accurate', 'Accurate']], v => save({ midi_engine: v })),
       h('p', {}, gpu ? 'Accurate finds more notes and is fast on your card, so Automatic uses it for everything.' : 'Accurate finds more notes but is slow without an NVIDIA card. Automatic uses it for vocals and bass, where it matters most, and Quick for the chords.')),
+    h('div.field', {}, h('span.cap', {}, 'Add-ons'), h('div.line', {}, h('button', { type: 'button', onclick: () => addonsDialog(app) }, app.state.addons.some(a => a.installed) ? 'Manage add-ons' : `Get ${app.state.addons.map(a => a.name).join(', ')}`), h('p', {}, 'Bigger extras. They stay off this PC until you install them.'))),
     h('div.field', {}, h('span.cap', {}, 'Updates'), h('label.check', {}, auto, h('span', {}, 'Install new versions automatically when Stemrack starts')), h('div.line', {}, update, h('button', { type: 'button', onclick: () => api('POST', '/open', { what: 'log' }).catch(e => toast(e.message)) }, 'Open log'), h('button', { type: 'button', onclick: keysDialog }, 'Keyboard shortcuts')), note),
   ], main);
+}
+
+/** Extras with their own download. Nothing of them is on the disk before Install is pressed. */
+export function addonsDialog(app) {
+  const list = h('div.addons');
+  const draw = () => {
+    if (!box.open || !list.isConnected) { if (drawn) app.addons = null; return; }
+    const job = app.state.jobs.find(j => j.action === 'addon' && (j.state === 'running' || j.state === 'waiting')), key = JSON.stringify([app.state.addons, job]);
+    if (key === drawn) return;
+    drawn = key;
+    list.replaceChildren(...app.state.addons.map(a => h('section', {}, h('div', {}, h('h3', {}, a.name), h('p', {}, a.about)),
+      job ? h('div.work', {}, h('div.bar', {}, h('b', { style: { width: `${job.p * 100}%` } })), h('span', {}, [job.state === 'waiting' ? 'Waiting for a song' : job.stage, wait(job.left)].filter(Boolean).join(', ')), h('button', { type: 'button', onclick: () => api('POST', '/songs/-/cancel').then(() => app.poll()) }, 'Cancel'))
+        : a.installed ? h('div.line', {}, h('span', {}, 'Installed'), h('button', { type: 'button', onclick: e => { const b = e.currentTarget; if (b.dataset.sure) api('DELETE', `/addons/${a.id}`).then(() => app.poll()).then(() => { if (app.page) { app.page.buildTabs(); app.page.tab('mixer'); } }).catch(x => toast(x.message)); else { b.dataset.sure = 1; b.textContent = 'Really remove?'; } } }, 'Remove'))
+          : h('div.line', {}, h('button.main', { type: 'button', onclick: async () => { app.wanted = a.id; try { await api('POST', `/addons/${a.id}`); await app.poll(); } catch (e) { toast(e.message); } } }, `Install ${a.name}`), h('span', {}, `${a.download} to download, once`)))));
+  };
+  let drawn = '';
+  show('Add-ons', [list]);
+  app.addons = draw;
+  draw();
 }
 
 export function keysDialog() {

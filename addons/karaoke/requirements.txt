@@ -1,0 +1,5 @@
+# into a folder of their own, not into Stemrack's packages
+transformers>=5.27,<6
+sudachipy>=0.7,<1
+sudachidict_small
+pypinyin>=0.56,<1

@@ -14,7 +14,7 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
-body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--ink); font: 450 15px/1.3 Semi, "Yu Gothic UI", "Meiryo", "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; -webkit-font-smoothing: antialiased; }
+body { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); background: var(--bg); color: var(--ink); font: 450 15px/1.3 Semi, "Yu Gothic UI", "Meiryo", "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
 button { border: 0; background: var(--ridge); border-radius: 3px; padding: 7px 13px; cursor: pointer; white-space: nowrap; }
 button:hover:not(:disabled) { background: #52616b; }
@@ -76,7 +76,7 @@ option { background: var(--well); }
 .empty .six i { width: 26px; }
 
 /* ---- song */
-.song { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.song { height: 100%; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
 .head { display: flex; align-items: center; gap: 14px; padding: 11px 14px 11px 12px; }
 .head .name { min-width: 130px; flex: 1; }
 .head h1 { font-size: 21px; font-weight: 650; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -97,6 +97,7 @@ option { background: var(--well); }
 .tabs button { background: none; color: var(--fog); padding: 8px 16px; font-weight: 600; }
 .tabs button:hover { color: var(--ink); }
 .tabs button.on { background: var(--ridge); color: var(--ink); }
+.tabs .more { padding: 8px 12px; font-weight: 500; }
 
 .time { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); background: var(--well); border-top: 1px solid var(--edge); }
 .time .corner { background: var(--bg); display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; padding: 0 9px 3px; color: var(--dim); font-size: 13px; line-height: 19px; }
@@ -210,6 +211,10 @@ dialog h2 { font-size: 22px; font-weight: 650; }
 dialog .end { display: flex; justify-content: flex-end; gap: 8px; align-items: center; } dialog .end p { flex: 1; color: var(--fog); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; align-items: baseline; margin: 0; }
 .keys dt { display: flex; gap: 4px; } .keys dd { margin: 0; color: var(--fog); }
+.addons { display: grid; gap: 14px; }
+.addons section { display: grid; gap: 12px; background: var(--bg); padding: 15px 16px; border-radius: 4px; }
+.addons h3 { font-size: 18px; font-weight: 650; margin: 0 0 4px; } .addons p, .addons span { color: var(--fog); }
+.addons .line { display: flex; align-items: center; gap: 12px; } .addons .work { grid-column: auto; display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; } .addons .work .bar { grid-column: 1 / -1; height: 10px; }
 kbd { font: 560 14px/1 Semi, sans-serif; background: var(--ridge); border-bottom: 2px solid var(--edge); border-radius: 3px; padding: 4px 7px 3px; white-space: nowrap; }
 .radio { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--well); padding: 3px; border-radius: 4px; }
 .radio label { text-align: center; padding: 7px; border-radius: 3px; cursor: pointer; color: var(--fog); } .radio input { position: absolute; opacity: 0; pointer-events: none; }

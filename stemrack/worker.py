@@ -1,4 +1,4 @@
-"""One heavy job in its own process: python -m stemrack.worker <song id> <import|split|midi> [options as JSON].
+"""One heavy job in its own process: python -m stemrack.worker <song id> <import|split|midi|a job of an add-on> [options as JSON].
 
 A separate process keeps the window smooth, can be cancelled at any moment, and gives all RAM and GPU memory back when it ends
 (so a game started afterwards has the whole card). It reports progress as JSON lines on stdout.
@@ -21,8 +21,9 @@ os.environ.setdefault("TQDM_DISABLE", "1")
 
 import numpy as np  # noqa: E402
 
-from . import SR, STEMS, library  # noqa: E402
+from . import SR, STEMS, addons, library  # noqa: E402
 from .media import MediaError, decode, download, looks_like_url, read_tags  # noqa: E402
+from .paths import data_dir  # noqa: E402
 
 log = logging.getLogger("stemrack")
 _out = None
@@ -228,11 +229,18 @@ def main(argv: list[str]) -> int:
     _out = sys.stdout
     sys.stdout = sys.stderr                              # libraries that print must not break the protocol
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    for chatty in ("httpx", "httpx2", "httpcore", "huggingface_hub"):
+        logging.getLogger(chatty).setLevel(logging.WARNING)
     song_id, action = argv[0], argv[1]
     opts = json.loads(argv[2]) if len(argv) > 2 else {}
-    folder = library.folder(song_id)
+    folder = library.folder(song_id) if song_id != "-" else data_dir()
     try:
-        {"import": do_import, "split": do_split, "midi": do_midi}[action](library.load(song_id), folder, opts)
+        if action == "addon":
+            addons.install(opts["name"], Stage)
+        elif action in (own := {"import": do_import, "split": do_split, "midi": do_midi}):
+            own[action](library.load(song_id), folder, opts)
+        else:
+            addons.run(action, library.load(song_id), folder, opts, Stage)
         say(done=True)
         return 0
     except MediaError as e:

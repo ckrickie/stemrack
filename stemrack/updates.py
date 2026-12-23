@@ -175,7 +175,7 @@ class ZipFolder:
                 (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
                 _swap(tmp / rel, self.root / rel)
             keep = {self.root / rel for rel in files}
-            for p in (self.root / "stemrack").rglob("*"):
+            for p in [*(self.root / "stemrack").rglob("*"), *(self.root / "addons").rglob("*")]:
                 if p.is_file() and p not in keep and "__pycache__" not in p.parts:
                     p.unlink(missing_ok=True)
             y, m, d = z.infolist()[0].date_time[:3]

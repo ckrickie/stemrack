@@ -37,7 +37,7 @@ export class SongPage {
     this.scroll = new ScrollBar(this);
     this.view.listeners.add(() => this.layout());
     new ResizeObserver(() => this.resize()).observe(this.partsBox);
-    this.tab(app.lastTab || 'mixer');
+    this.tab(this.tabs[app.lastTab] ? app.lastTab : 'mixer');
   }
 
   // ---------------------------------------------------------------- building
@@ -50,7 +50,8 @@ export class SongPage {
     const bpm = h('div.bpm', {}, h('div', {}, h('span', {}, 'BPM'), this.box.bpm = h('b')), info.grid && h('div.twice', {}, this.twice, this.half));
     this.sub = h('p');
     this.title = h('h1', { title: 'Double-click to rename', ondblclick: () => this.rename() });
-    this.tabs = { mixer: h('button', { onclick: () => this.tab('mixer') }, 'Mixer'), midi: h('button', { onclick: () => this.tab('midi') }, 'MIDI') };
+    this.tabBar = h('div.tabs', { role: 'tablist' });
+    this.buildTabs();
     this.partsBox = h('div.parts');
     this.ruler = h('canvas');
     this.rulerBox = h('div.ruler', { title: 'Click to jump, drag to loop' }, this.ruler);
@@ -61,7 +62,7 @@ export class SongPage {
     this.el = h('div.song', {},
       h('div.head', {}, song.cover && h('div.art', { style: { 'background-image': `url(/api/songs/${song.id}/cover)` } }), h('div.name', {}, this.title, this.sub),
         h('div.lcd', {}, lcd('part', 'Now playing'), bpm, lcd('key', 'Key'), lcd('chord', 'Chord')),
-        h('div.tabs', {}, this.tabs.mixer, this.tabs.midi), h('button.main', { onclick: () => app.exportDialog() }, 'Export')),
+        this.tabBar, h('button.main', { onclick: () => app.exportDialog() }, 'Export')),
       this.time, this.body);
     this.facts();
     this.buildParts();
@@ -251,12 +252,24 @@ export class SongPage {
   }
 
   // ---------------------------------------------------------------- actions
-  tab(name) {
+  /** Mixer, MIDI, and one tab for every add-on that is installed. The plus leads to those that are not. */
+  buildTabs(then) {
+    const { addons } = this.app.state, on = this.tabs && Object.keys(this.tabs).find(k => this.tabs[k].classList.contains('on'));
+    const make = (name, label) => h('button', { role: 'tab', onclick: () => this.tab(name) }, label);
+    this.tabs = { mixer: make('mixer', 'Mixer'), midi: make('midi', 'MIDI') };
+    for (const a of addons) if (a.installed) this.tabs[a.id] = make(a.id, a.tab);
+    this.tabBar.replaceChildren(...Object.values(this.tabs), addons.some(a => !a.installed) ? h('button.more', { title: `Add-ons: ${addons.filter(a => !a.installed).map(a => a.name).join(', ')}`, 'aria-label': 'Add-ons', onclick: () => this.app.addonsDialog() }, '+') : '');
+    if (then && this.tabs[then]) this.tab(then); else if (on) this.tabs[on]?.classList.add('on');
+  }
+
+  async tab(name) {
+    let Pane = { mixer: Mixer, midi: Midi }[name];
+    if (!Pane) try { Pane = (await import(`/addons/${name}/web/${name}.js`)).default; } catch (e) { toast(`This add-on did not start. ${e.message}`); return; }
     this.app.lastTab = name;
-    for (const [k, b] of Object.entries(this.tabs)) b.classList.toggle('on', k === name);
+    for (const [k, b] of Object.entries(this.tabs)) { b.classList.toggle('on', k === name); b.setAttribute('aria-selected', k === name); }
     this.lines.length = this.shades.length = 1;           // keep the ruler's own
     this.pane?.close?.();
-    this.pane = name === 'midi' ? new Midi(this) : new Mixer(this);
+    this.pane = new Pane(this);
     this.body.replaceChildren(this.pane.el);
     requestAnimationFrame(() => { this.pane.resize?.(); this.layout(); });
     this.app.drawTransport();
