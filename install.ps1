@@ -16,18 +16,19 @@ if (-not $PSScriptRoot -or -not (Test-Path "$PSScriptRoot\stemrack\app.py")) {
         $site = if ($env:STEMRACK_SOURCE) { $env:STEMRACK_SOURCE } else { 'https://github.com/ckrickie/stemrack' }
         $dir = if ($env:STEMRACK_DIR) { $env:STEMRACK_DIR } else { "$env:USERPROFILE\stemrack" }
         Write-Host "`nInstalling Stemrack in $dir" -ForegroundColor Cyan
+        $open = { [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq 47630 } }
+        if (& $open) {
+            Write-Host 'Closing Stemrack...'
+            try { $null = Invoke-RestMethod -Method Post 'http://127.0.0.1:47630/api/quit' -TimeoutSec 5 } catch { }
+            foreach ($i in 1..20) { if (-not (& $open)) { break }; Start-Sleep -Milliseconds 500 }
+            if (& $open) { $null = Read-Host 'Stemrack is still open. Close it, then press Enter' }
+            Start-Sleep 2
+        }
         if (Test-Path "$dir\.git") {
             Write-Host 'This folder is a git checkout, so git brings it up to date.'
             try { git -C $dir pull --ff-only } catch { Write-Host "That did not work: $_" }
         }
         else {
-            $open = { [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq 47630 } }
-            if (& $open) {
-                Write-Host 'Closing Stemrack...'
-                try { $null = Invoke-RestMethod -Method Post 'http://127.0.0.1:47630/api/quit' -TimeoutSec 5 } catch { }
-                foreach ($i in 1..40) { if (-not (& $open)) { break }; Start-Sleep -Milliseconds 500 }
-                Start-Sleep 2
-            }
             $tmp = Join-Path $env:TEMP "stemrack-$PID"
             $null = New-Item -ItemType Directory -Force $tmp, $dir
             try {
