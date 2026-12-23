@@ -13,7 +13,7 @@ from . import sounds
 
 RATE = 16000
 STEP = 320                                               # samples per frame of the network, 20 ms
-LEAD = 0.03                                              # the network reacts this much after a sound begins (median over 5 songs with known timing)
+LEAD = 0.01                                              # the network reacts this much after a sound begins. Median over songs with known timing: words come up 0.02 s early
 
 
 class Ear:
@@ -68,25 +68,32 @@ def soften(lp: np.ndarray, vocab: dict[str, int], price: float = 2.0) -> np.ndar
     return out
 
 
-def path(lp: np.ndarray, tokens: np.ndarray, lo: np.ndarray | None = None, hi: np.ndarray | None = None, wild: float = -1.0, outside: float = -8.0):
+def path(lp: np.ndarray, tokens: np.ndarray, lo: np.ndarray | None = None, hi: np.ndarray | None = None, wild: float = -1.0, outside: float = -8.0, pause: float = 0.0):
     """Most likely way through the song (Viterbi over a CTC lattice). tokens: sound ids, -1 stands for anything that is not in the lyrics.
-    lo and hi: the frames between which each token is expected. Returns first frame, last frame and mean score of every token."""
+    lo and hi: the frames between which each token is expected. pause: price of a second of waiting inside a line.
+    Returns first frame, last frame and mean score of every token."""
     T, S = len(lp), len(tokens)
     N = 2 * S + 1
     ids = np.zeros(N, int)
     ids[1::2] = tokens
-    E = lp[:, np.maximum(ids, 0)].astype(np.float32)
-    w = ids < 0
-    if w.any():
-        E[:, w] = (np.maximum(lp[:, 1:].max(1), lp[:, 0]) + wild)[:, None]
-    if lo is not None:
-        t = np.arange(T)[:, None]
-        E[:, 1::2][(t < lo[None]) | (t > hi[None])] += outside
+    free = ids < 0
+    ids = np.maximum(ids, 0)
+    wait = np.zeros(N, np.float32)
+    wait[2:-1:2][(tokens[:-1] >= 0) & (tokens[1:] >= 0)] = pause * STEP / RATE
+    anything = np.maximum(lp[:, 1:].max(1), lp[:, 0]) + wild
+
+    def row(t: int) -> np.ndarray:                       # one at a time: all of them would take gigabytes for a long song
+        e = lp[t, ids] - wait
+        e[free] = anything[t]
+        if lo is not None:
+            e[1::2][(t < lo) | (t > hi)] += outside
+        return e
+
     skip = np.zeros(N, bool)                             # the pause between two different sounds can be left out
-    skip[3::2] = ids[3::2] != ids[1:-2:2]
+    skip[3::2] = (ids[3::2] != ids[1:-2:2]) | (free[3::2] != free[1:-2:2])
     best = np.full(N, -1e30, np.float32)
-    best[0], best[1] = E[0, 0], E[0, 1]
-    back = np.zeros((T, N), np.int8)
+    best[:2] = row(0)[:2]
+    back, score = np.zeros((T, N), np.int8), np.zeros(S)
     one, two = np.full(N, -1e30, np.float32), np.full(N, -1e30, np.float32)
     for t in range(1, T):
         one[1:] = best[:-1]
@@ -96,15 +103,15 @@ def path(lp: np.ndarray, tokens: np.ndarray, lo: np.ndarray | None = None, hi: n
         k = two > m
         b[k] = 2
         back[t] = b
-        best = np.where(k, two, m) + E[t]
+        best = np.where(k, two, m) + row(t)
     j = N - 1 if best[N - 1] >= best[N - 2] else N - 2
-    first, last, score = np.full(S, -1), np.full(S, -1), np.zeros(S)
+    first, last = np.full(S, -1), np.full(S, -1)
     for t in range(T - 1, -1, -1):
         if j % 2:
             k = j // 2
             first[k] = t
             last[k] = t if last[k] < 0 else last[k]
-            score[k] += E[t, j]
+            score[k] += anything[t] if free[j] else lp[t, ids[j]] + (outside if lo is not None and not lo[k] <= t <= hi[k] else 0)
         j -= int(back[t, j])
     return first, last, score / np.maximum(1, last - first + 1)
 
@@ -300,9 +307,9 @@ def times(ly: Lyrics, first: np.ndarray, last: np.ndarray, score: np.ndarray, db
 def align(ly: Lyrics, lp: np.ndarray, x: np.ndarray, ids: list[int], at: list[int], starts: list[float | None] | None = None):
     """[(start, end, score)] for every word of the lyrics, in seconds."""
     lo, hi = fixed_points(ly, ids, at, len(lp))
-    got = path(lp, ly.tokens, lo, hi)
+    got = path(lp, ly.tokens, lo, hi, pause=2.0)
     if starts:
         better = narrow(ly, lo, hi, got[0], starts, len(lp))
         if better:
-            got = path(lp, ly.tokens, *better)
+            got = path(lp, ly.tokens, *better, pause=2.0)
     return times(ly, *got, loudness(x))

@@ -156,8 +156,11 @@ def _break(words: list, lang: str) -> list[list]:
         j = prev[j]
     out.reverse()
     for line in out:
+        if not wide:
+            for w in line[:-1]:                          # phrases were heard one by one, their spaces got lost
+                w[0] = w[0].rstrip() + " "
         t = re.sub(r"[,;.\u3001\u3002\uff0c]+\s*$", "", line[-1][0])                               # no full stops in lyrics
-        line[-1][0] = t or line[-1][0]
+        line[-1][0] = (t or line[-1][0]).rstrip()
         if not wide:
             line[0][0] = line[0][0][:1].upper() + line[0][0][1:]
     return out

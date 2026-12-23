@@ -89,9 +89,44 @@ jobs:
             C:\Users\runneradmin\stemrack\e2e\Export*\**\*.mid
           if-no-files-found: ignore
 
+  # The karaoke add-on as people get it: Stemrack from the one line, then Install, a song by ear, and the video.
+  karaoke:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      STEMRACK_SOURCE: http://127.0.0.1:8123/ckrickie/stemrack
+      PYTHONIOENCODING: utf-8
+    defaults:
+      run:
+        shell: powershell
+        working-directory: C:\Users\runneradmin
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false }
+      - name: Install with one line
+        run: |
+          Start-Process python -ArgumentList "`"$env:GITHUB_WORKSPACE\tests\fakehub.py`" 8123" -WindowStyle Hidden
+          Start-Sleep 3
+          irm "$env:STEMRACK_SOURCE/raw/release/install.ps1" | iex
+          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; if ($s.native) { break } } catch { }; Start-Sleep 1 }
+          if (-not $s.native) { throw 'Stemrack did not start.' }
+      - name: Karaoke
+        working-directory: C:\Users\runneradmin\stemrack
+        run: |
+          .\.venv\Scripts\python.exe -m uv pip install --python .\.venv\Scripts\python.exe playwright
+          .\.venv\Scripts\python.exe tests\karaoke.py http://127.0.0.1:47630 shots
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: karaoke
+          path: |
+            C:\Users\runneradmin\stemrack\shots
+            C:\Users\runneradmin\AppData\Local\Stemrack\*.log
+          if-no-files-found: ignore
+
   # Installed copies update themselves to this branch, so it only moves when everything above has passed.
   release:
-    needs: [quick, windows]
+    needs: [quick, windows, karaoke]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
