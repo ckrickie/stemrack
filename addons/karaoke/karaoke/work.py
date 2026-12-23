@@ -59,7 +59,9 @@ def run(song: dict, folder: Path, opts: dict, stage) -> None:
         device = separate.pick_device()
         model = models.listener(lambda p: said(p * 0.5, "Downloading the model that writes lyrics down"))
         said(0.05, "Writing down what is sung")
-        heard, found = listen.Listener(model, device)(x, lang or None, said)
+        name = sounds.guess(f"{song.get('title') or ''} {song.get('artist') or ''}")
+        judge = lambda a, b, text, code: align.fit(lp[int(a * 50):int(b * 50)], [i for _, ph, _ in sounds.spell(text, code) for i in ear.ids(ph)])  # noqa: E731
+        heard, found = listen.Listener(model, device)(x, lang or None, said, judge, name if name in ("ja", "ko") else "")
         lang = lang or found
     if not heard and not typed:
         raise MediaError("There is no singing in this song that could be written down. If you know the words, type them in.")

@@ -76,22 +76,51 @@ class Listener:
             return (got.get("transcription") or "").strip(), got.get("language") or language or ""
         return str(got).strip(), language or ""
 
-    def __call__(self, x: np.ndarray, lang: str | None = None, on_progress=lambda p: None) -> tuple[list[tuple[float, float, str]], str]:
+    def language(self, x: np.ndarray, parts: list, judge, hint: str) -> tuple[str | None, dict]:
+        """Which language is sung. The model takes Japanese and Korean singers for Chinese ones now and then, so where those are possible it writes
+        two pieces down in each of them, and judge(start, end, text, code) tells which text fits the sounds. None: no doubt, it may decide itself."""
+        from . import sounds
+
+        two = sorted(parts, key=lambda p: p[0] - p[1])[:2]
+        done = {p: self.one(self.cut(x, p), None) for p in two}
+        codes = {CODES.get(said, "") for _, said in done.values()} - {""}
+        asian = {"ja", "ko", "zh"}
+        if not (codes | {hint}) & asian:
+            return None, done
+        if len(codes) == 1 and hint in ("", *codes) and np.mean([judge(*p, t, *codes) for p, (t, _) in done.items()]) > 0.78:
+            return NAMES[next(iter(codes))], done
+        points: Counter = Counter()
+        for c in dict.fromkeys([*codes, "ja", "ko", "zh"]):
+            for p in two:
+                text = self.one(self.cut(x, p), NAMES[c])[0]
+                letters = sounds.guess(text)             # asked for one language, it may still write in another
+                if letters == c or not {letters, c} & asian:
+                    points[c] += judge(*p, text, c) + (0.15 if c == hint else 0)
+        return (NAMES[points.most_common(1)[0][0]] if points else None), done
+
+    @staticmethod
+    def cut(x: np.ndarray, p: tuple[float, float]) -> np.ndarray:
+        return x[int(p[0] * RATE):int(p[1] * RATE)]
+
+    def __call__(self, x: np.ndarray, lang: str | None = None, on_progress=lambda p: None, judge=None, hint: str = "") -> tuple[list[tuple[float, float, str]], str]:
         """[(start, end, text)] and the language as a code."""
-        want = NAMES.get(lang or "")
+        want, done = NAMES.get(lang or ""), {}
         parts, got = pieces(x), []
-        for i, (a, b) in enumerate(parts):
-            text, said = self.one(x[int(a * RATE):int(b * RATE)], want)
-            got.append([a, b, _unloop(text), said])
-            on_progress((i + 1) / max(1, len(parts) + 1))
+        if not want and judge and parts:
+            want, done = self.language(x, parts, judge, hint)
+        on_progress(0.15)
+        for i, p in enumerate(parts):
+            text, said = done[p] if p in done and (not want or done[p][1] == want) else self.one(self.cut(x, p), want)
+            got.append([*p, _unloop(text), said])
+            on_progress(0.15 + 0.85 * (i + 1) / max(1, len(parts) + 1))
         count = Counter()
-        for a, b, text, said in got:
+        for _, _, text, said in got:
             count[said] += len(text)
         main = want or (count.most_common(1)[0][0] if count else "")
         if not want and main:                            # a short piece can be taken for another language: ask again
             for g in got:
                 if g[3] != main and CODES.get(g[3]) != "en" and count[g[3]] < 0.25 * sum(count.values()):
-                    g[2] = _unloop(self.one(x[int(g[0] * RATE):int(g[1] * RATE)], main)[0])
+                    g[2] = _unloop(self.one(self.cut(x, g), main)[0])
         on_progress(1.0)
         return [(a, b, t) for a, b, t, _ in got if t], CODES.get(main, "xx" if main else "")
 

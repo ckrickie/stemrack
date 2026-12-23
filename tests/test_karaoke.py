@@ -53,6 +53,19 @@ def test_words_land_where_they_are_sung():
     assert all(a < b for a, b, _ in got)
 
 
+def test_a_line_is_not_torn_apart():
+    """The last word is hardly heard where it belongs, but the same word is sung again ten seconds later."""
+    ear = Ear()
+    ly = align.Lyrics(["bad dab bed dad"], "en", ear)
+    marks = [(VOCAB[c], t + 0.08 * k + align.LEAD) for w, t in (("bæd", 1.0), ("dæb", 1.6), ("bɛd", 2.4), ("dæd", 14.0)) for k, c in enumerate(w)]
+    lp = heard(marks, 18)
+    for k, c in enumerate("dæd"):
+        lp[int((3.1 + 0.08 * k) * 50), VOCAB[c]] = -3.5
+    x = np.zeros(18 * 16000, np.float32)
+    x[16000:16000 * 4] = 0.1
+    assert align.align(ly, lp, x, [], [])[-1][0] < 4
+
+
 def test_repeats_are_no_fixed_points():
     la, other = [1, 2] * 9, [3, 4, 5, 6, 7, 8, 9, 10]
     ok = align.alone(np.array(other + la + other))

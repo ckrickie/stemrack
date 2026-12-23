@@ -116,6 +116,22 @@ def path(lp: np.ndarray, tokens: np.ndarray, lo: np.ndarray | None = None, hi: n
     return first, last, score / np.maximum(1, last - first + 1)
 
 
+def fit(lp: np.ndarray, ids: list[int]) -> float:
+    """How well a text explains what the network hears, 1 for perfectly. Tells whether a voice was written down in the right language."""
+    if not len(lp):
+        return 0.0
+    free = lp.max(1)
+    peaks = lp.argmax(1)
+    n = int(((peaks != 0) & (np.concatenate([[0], peaks[:-1]]) != peaks)).sum())      # sounds that are heard, whatever they are
+    if n < 4 or len(ids) * 1.3 > len(lp):
+        return 0.0
+    first, last, _ = path(lp, np.array(ids if ids else [-1]))
+    got = lp[:, 0].copy()
+    for k, i in enumerate(ids):
+        got[first[k]:last[k] + 1] = lp[first[k]:last[k] + 1, i]
+    return float(1 - (free - got).sum() / (n * 7.0))
+
+
 def match(a: list[int], b: list[int], gap: float = 0.6, miss: float = 0.9) -> np.ndarray:
     """Two sequences of sounds side by side: for each of a the place of the same sound in b, or -1."""
     n, m = len(a), len(b)
@@ -258,6 +274,25 @@ def narrow(ly: Lyrics, lo, hi, first: np.ndarray, starts: list[float | None], fr
     return lo, hi
 
 
+def tighten(ly: Lyrics, lo, hi, first: np.ndarray, last: np.ndarray, frames: int, most: float = 4.0):
+    """Nobody rests for seconds in the middle of a line (never more than 2.5 s in 3400 words with known times). Where a line is torn apart,
+    a few of its words were taken for something else that is sung later or earlier: they have to stay near the rest. None if all is well."""
+    far, found = most * RATE / STEP, False
+    line = np.array([ly.words[o][0] if o >= 0 else -1 for o in ly.owner])
+    lo, hi = (np.zeros(len(line)), np.full(len(line), float(frames))) if lo is None else (lo.copy(), hi.copy())
+    for i in range(len(ly.lines)):
+        k = np.where(line == i)[0]
+        cuts = np.where(first[k][1:] - last[k][:-1] > far)[0] + 1 if len(k) else []
+        if not len(cuts):
+            continue
+        found = True
+        keep = max(np.split(k, cuts), key=len)
+        before, after = k[k < keep[0]], k[k > keep[-1]]
+        lo[before], hi[before] = first[keep[0]] - far, first[keep[0]]
+        lo[after], hi[after] = last[keep[-1]], last[keep[-1]] + far
+    return (lo, hi) if found else None
+
+
 def loudness(x: np.ndarray) -> np.ndarray:
     """dB of the vocal stem, 100 times a second."""
     h = RATE // 100
@@ -311,5 +346,12 @@ def align(ly: Lyrics, lp: np.ndarray, x: np.ndarray, ids: list[int], at: list[in
     if starts:
         better = narrow(ly, lo, hi, got[0], starts, len(lp))
         if better:
-            got = path(lp, ly.tokens, *better, pause=2.0)
+            lo, hi = better
+            got = path(lp, ly.tokens, lo, hi, pause=2.0)
+    for _ in range(2):
+        better = tighten(ly, lo, hi, got[0], got[1], len(lp))
+        if not better:
+            break
+        lo, hi = better
+        got = path(lp, ly.tokens, lo, hi, pause=2.0)
     return times(ly, *got, loudness(x))
