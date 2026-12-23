@@ -75,8 +75,17 @@ export function settingsDialog(app) {
       h('p', {}, `${runs} Best is clearly cleaner, above all for guitar and piano${gpu ? '.' : ', but slow without an NVIDIA card.'} ${takes(app, 'fast', 240) ? `A 4-minute song takes ${takes(app, 'fast', 240)} with Fast${takes(app, 'best', 240) ? ` and ${takes(app, 'best', 240)} with Best` : ''}. ` : ''}Automatic picks ${gpu ? 'Best' : 'Fast'} here.`)),
     h('div.field', {}, h('span.cap', {}, 'MIDI'), radio('midi', settings.midi_engine, [['auto', 'Automatic'], ['quick', 'Quick'], ['accurate', 'Accurate']], v => save({ midi_engine: v })),
       h('p', {}, gpu ? 'Accurate finds more notes and is fast on your card, so Automatic uses it for everything.' : 'Accurate finds more notes but is slow without an NVIDIA card. Automatic uses it for vocals and bass, where it matters most, and Quick for the chords.')),
-    h('div.field', {}, h('span.cap', {}, 'Updates'), h('label.check', {}, auto, h('span', {}, 'Install new versions automatically when Stemrack starts')), h('div.line', {}, update, h('button', { type: 'button', onclick: () => api('POST', '/open', { what: 'log' }).catch(e => toast(e.message)) }, 'Open log')), note),
+    h('div.field', {}, h('span.cap', {}, 'Updates'), h('label.check', {}, auto, h('span', {}, 'Install new versions automatically when Stemrack starts')), h('div.line', {}, update, h('button', { type: 'button', onclick: () => api('POST', '/open', { what: 'log' }).catch(e => toast(e.message)) }, 'Open log'), h('button', { type: 'button', onclick: keysDialog }, 'Keyboard shortcuts')), note),
   ], main);
+}
+
+export function keysDialog() {
+  const row = (keys, what) => [h('dt', {}, ...keys.map(k => (k === 'to' ? 'to' : h('kbd', {}, k)))), h('dd', {}, what)];
+  show('Keyboard', [h('dl.keys', {},
+    ...row(['Space'], 'Play and pause'), ...row(['\u2190', '\u2192'], 'One bar back or forward'), ...row(['Home'], 'Back to the start'),
+    ...row(['L'], 'Loop the part that is playing'), ...row(['O'], 'Compare with the original'),
+    ...row(['1', 'to', '6'], 'Solo a track'), ...row(['Shift', '1', 'to', '6'], 'Mute a track'),
+    ...row(['+', '\u2212'], 'Zoom in and out'), ...row(['Wheel'], 'Zoom at the mouse, with Shift it scrolls'))]);
 }
 
 export function againDialog(app) {

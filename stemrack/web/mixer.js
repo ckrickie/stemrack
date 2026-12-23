@@ -67,8 +67,9 @@ export class Mixer {
       const canvas = h('canvas');
       return { el: h(`div.lane${live ? '' : '.absent'}`, {}, strip.el, h('div.pane', {}, canvas)), strip, canvas, ms, live };
     });
-    this.el = h('div.lanes.six', {}, ...this.rows.map(r => r.el));
-    page.timeline(this.el);
+    const lanes = h('div.lanes.six', {}, ...this.rows.map(r => r.el));
+    page.timeline(lanes);
+    this.el = h('div.deck', {}, lanes, page.scroll.el);
     this.sync();
   }
 

@@ -2,6 +2,7 @@
 import { h, api, toast, clock, tempo, surface, alpha, View, Beats, STEMS, COLOR, INK, FOG, DIM, EDGE } from './ui.js';
 import { Mixer } from './mixer.js';
 import { Midi } from './midi.js';
+import { ScrollBar } from './scroll.js';
 
 const QUALITY = { fast: 'Fast', best: 'Best' };
 
@@ -33,6 +34,7 @@ export class SongPage {
     this.shades = [];
     this.touched = 0;
     this.build();
+    this.scroll = new ScrollBar(this);
     this.view.listeners.add(() => this.layout());
     new ResizeObserver(() => this.resize()).observe(this.partsBox);
     this.tab(app.lastTab || 'mixer');
@@ -52,7 +54,7 @@ export class SongPage {
     this.partsBox = h('div.parts');
     this.ruler = h('canvas');
     this.rulerBox = h('div.ruler', { title: 'Click to jump, drag to loop' }, this.ruler);
-    this.time = h('div.time', {}, h('div.corner', {}, h('button', { onclick: () => this.view.fit(), title: 'Show the whole song' }, 'Whole song'), h('span', {}, h('button', { onclick: () => this.zoomBy(1 / 1.6), 'aria-label': 'Zoom out' }, '\u2212'), h('button', { onclick: () => this.zoomBy(1.6), 'aria-label': 'Zoom in' }, '+'))),
+    this.time = h('div.time', {}, h('div.corner', {}, h('span', {}, 'Bars'), h('span', {}, 'Chords')),
       h('div', { style: { position: 'relative', 'min-width': 0 } }, this.partsBox, this.rulerBox));
     this.timeline(this.time, true);
     this.body = h('div', { style: { 'min-height': 0, display: 'grid' } });
@@ -150,6 +152,7 @@ export class SongPage {
       e.style.left = `${a}px`;
       e.style.width = `${b - a}px`;
     });
+    this.scroll.draw();
     this.drawRuler();
     this.pane?.redraw();
     this.drawLoop();
@@ -224,7 +227,7 @@ export class SongPage {
     for (const p of this.song.info.parts) { const x = view.x(p.start); if (x > 1 && x <= W) c.fillRect(Math.round(x) - 1, 0, 1, H); }
   }
 
-  moveHead(t) { const x = this.view.x(t); for (const l of this.lines) l.style.transform = `translateX(${x.toFixed(2)}px)`; }
+  moveHead(t) { const x = this.view.x(t); for (const l of this.lines) l.style.transform = `translateX(${x.toFixed(2)}px)`; this.scroll.head(t); }
 
   frame(t, meters, playing) {
     const { view } = this;

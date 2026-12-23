@@ -28,7 +28,7 @@ export class Midi {
     this.txt = h('p', {}, '');
     this.go = h('button.main', { onclick: () => this.convert() }, 'Convert to MIDI');
     this.meterBox = h('div.bar', { hidden: true }, this.bar);
-    this.el.replaceChildren(h('div.convert', {}, h('h2', {}, 'Turn the stems into notes'), h('p', {}, 'Vocals and bass become one melody line each, guitar, piano and the rest become chords, drums become hits on kick, snare and hats. Lines and drums come out well. Dense chords and distorted sounds are a sketch to clean up in your DAW.'), this.go, this.meterBox, this.txt));
+    this.el.replaceChildren(h('div.deck.top', {}, this.page.scroll.el, h('div.convert', {}, h('h2', {}, 'Turn the stems into notes'), h('p', {}, 'Vocals and bass become one melody line each, guitar, piano and the rest become chords, drums become hits on kick, snare and hats. Lines and drums come out well. Dense chords and distorted sounds are a sketch to clean up in your DAW.'), this.go, this.meterBox, this.txt)));
     this.progress();
   }
 
@@ -85,7 +85,7 @@ export class Midi {
     this.ghost = true;
     const step = h('select', { onchange: async e => { try { app.state.settings = await api('PUT', '/settings', { quantize: e.target.value }); await this.load(); } catch (err) { toast(err.message); } } },
       ...Object.entries(GRID).map(([k, v]) => h('option', { value: k, selected: k === app.state.settings.quantize }, v)));
-    this.el.replaceChildren(h('div.midi', {}, lanes, h('div.desk', {},
+    this.el.replaceChildren(h('div.midi', {}, lanes, page.scroll.el, h('div.desk', {},
       h('section', {}, h('div.title', {}, this.rackTitle, h('button', { title: 'Write the notes again', onclick: () => this.again() }, 'Convert again')), this.rackBox),
       h('section', {}, h('div.title', {}, this.rollTitle, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: true, onchange: e => { this.ghost = e.target.checked; this.drawRoll(); } }), 'Other tracks'), h('label', {}, 'Snap to', step)), this.rollBox))));
     this.rack.addEventListener('click', e => {

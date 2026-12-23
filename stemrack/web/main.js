@@ -4,7 +4,7 @@ import { Player } from './player.js';
 import { Home } from './home.js';
 import { SongPage } from './song.js';
 import { fader } from './mixer.js';
-import { exportDialog, settingsDialog, againDialog } from './dialogs.js';
+import { exportDialog, settingsDialog, againDialog, keysDialog } from './dialogs.js';
 
 const $ = id => document.getElementById(id);
 const ICON = { play: '<svg viewBox="0 0 20 20"><path d="M4 2l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 20 20"><path d="M4 2h4.5v16H4zM11.5 2H16v16h-4.5z"/></svg>' };
@@ -197,7 +197,7 @@ class App {
     $('add').addEventListener('submit', e => { e.preventDefault(); const v = $('link').value.trim(); if (v) this.addUrl(v); else $('link').focus(); });
     $('browse').onclick = () => $('file').click();
     $('file').onchange = e => { this.addFiles([...e.target.files]); e.target.value = ''; };
-    $('songs').onclick = $('busy').onclick = () => this.showHome();
+    $('songs').onclick = $('busy').onclick = $('brand').onclick = () => { if (this.page) this.showHome(); };
     $('settings').onclick = () => settingsDialog(this);
     $('update').onclick = () => this.updateNow().then(m => m && toast(m), e => toast(e.message));
     addEventListener('paste', e => {
@@ -220,6 +220,7 @@ class App {
       if (files.length) this.addFiles(files); else if (/^https?:/i.test(url)) this.addUrl(url.split('\n')[0].trim());
     });
     addEventListener('keydown', e => {
+      if (e.key === '?' && !e.target.closest('input, select, textarea, dialog')) { keysDialog(); return; }
       if (!this.page || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, dialog')) return;
       const n = /^Digit([1-6])$/.exec(e.code), { beats } = this.page, t = this.player.time();
       if (n) { if (e.shiftKey) this.mute(n[1] - 1); else this.solo(n[1] - 1); }
@@ -227,7 +228,8 @@ class App {
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         const b = beats.bar(beats.beat(t)), back = beats.beat(t) - b.from < 0.4 ? beats.bar(b.from - 0.5).from : b.from;
         this.seek(Math.max(0, beats.time(e.key === 'ArrowRight' ? b.to : back)));
-      } else if (e.key === 'Home') this.seek(this.player.loop ? this.player.loop[0] / 44100 : 0);
+      } else if (e.key === '+' || e.key === '-') this.page.zoomBy(e.key === '+' ? 1.6 : 1 / 1.6);
+      else if (e.key === 'Home') this.seek(this.player.loop ? this.player.loop[0] / 44100 : 0);
       else if (e.key.toLowerCase() === 'l') this.loopHere();
       else if (e.key.toLowerCase() === 'o') this.compare();
       else return;
