@@ -44,7 +44,7 @@ jobs:
           Start-Process python -ArgumentList "`"$env:GITHUB_WORKSPACE\tests\fakehub.py`" 8123" -WindowStyle Hidden
           Start-Sleep 3
           irm "$env:STEMRACK_SOURCE/raw/release/install.ps1" | iex
-          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; break } catch { Start-Sleep 1 } }
+          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; if ($s.native) { break } } catch { }; Start-Sleep 1 }
           if ($s.commit -notlike "$($env:GITHUB_SHA.Substring(0, 7))*" -or -not $s.native) { throw "Not the version that was installed: $($s.version) $($s.commit)" }
           "ok    installed and open: $($s.version) ($($s.commit))"
           $null = irm -Method Post http://127.0.0.1:47630/api/quit
@@ -68,7 +68,7 @@ jobs:
         run: |
           Remove-Item stemrack\stemrack\server.py
           irm "$env:STEMRACK_SOURCE/raw/release/install.ps1" | iex
-          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; break } catch { Start-Sleep 1 } }
+          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; if ($s.native) { break } } catch { }; Start-Sleep 1 }
           if ($s.version -ne '9.9.9') { throw 'It does not start after the repair.' }
           'ok    repaired and open'
           git clone -q $env:GITHUB_WORKSPACE dev
@@ -113,7 +113,7 @@ jobs:
       - shell: powershell
         run: |
           irm https://github.com/ckrickie/stemrack/raw/release/install.ps1 | iex
-          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; break } catch { Start-Sleep 1 } }
+          foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; if ($s.native) { break } } catch { }; Start-Sleep 1 }
           if (-not $s.native) { throw 'Stemrack did not start.' }
           "ok    installed and open: $($s.version) ($($s.commit))"
           $u = irm -Method Post http://127.0.0.1:47630/api/update
