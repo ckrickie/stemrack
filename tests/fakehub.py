@@ -3,7 +3,8 @@
     python tests/fakehub.py 8123            serves the last commit as branch "release"
     GET /next?version=9.9.9&package=six     from now on there is a newer version, which also needs one more package
 
-The addresses are the ones install.ps1 and updates.py use: <site>.git/info/refs, <site>/archive/..., <site>/raw/release/install.ps1.
+The addresses are the ones the installers and updates.py use: <site>.git/info/refs, <site>/archive/..., <site>/raw/release/install.ps1
+and install.sh.
 """
 from __future__ import annotations
 
@@ -61,9 +62,11 @@ class Hub:
             return 200, line("# service=git-upload-pack\n") + b"0000" + line(f"{'1' * 40} HEAD\0symref=HEAD:refs/heads/main\n") + line(f"{'1' * 40} refs/heads/main\n") + line(f"{self.release} refs/heads/release\n") + b"0000"
         if u.path in (f"{NAME}/archive/{self.release}.zip", f"{NAME}/archive/refs/heads/release.zip"):
             return 200, self.zip(self.release if self.release in u.path else "release")
-        if u.path == f"{NAME}/raw/release/install.ps1":
+        if u.path == f"{NAME}/archive/refs/heads/release.tar.gz":
+            return 200, git("archive", "--format=tar.gz", "--prefix=stemrack-release/", self.release, cwd=self.repo, text=False)
+        if u.path in (f"{NAME}/raw/release/install.ps1", f"{NAME}/raw/release/install.sh"):
             z = zipfile.ZipFile(io.BytesIO(self.zip("x")))
-            return 200, z.read("stemrack-x/install.ps1")
+            return 200, z.read("stemrack-x/" + u.path.rsplit("/", 1)[1])
         return 404, b"Not found"
 
     def serve(self, port: int = 0) -> ThreadingHTTPServer:
@@ -73,7 +76,7 @@ class Hub:
             def do_GET(self):
                 code, body = hub.answer(self.path)
                 self.send_response(code)
-                self.send_header("Content-Type", "text/plain; charset=utf-8" if self.path.endswith("ps1") else "application/octet-stream")
+                self.send_header("Content-Type", "text/plain; charset=utf-8" if self.path.endswith(("ps1", "sh")) else "application/octet-stream")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)

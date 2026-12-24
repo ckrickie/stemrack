@@ -16,7 +16,7 @@ from logging.handlers import RotatingFileHandler
 
 from . import settings, updates
 from .paths import data_dir
-from .winui import ICON, own_taskbar_button, paint_title, place
+from .winui import ICON, blend_title, own_taskbar_button, paint_title, place, prepare
 
 PORT = 47630
 log = logging.getLogger("stemrack")
@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.browser:
             raise ImportError("asked for the browser")
         code = _window(url, server, a.selftest)
-    except Exception as e:  # noqa: BLE001 - no WebView2 or no display: the normal browser does the job as well
+    except Exception as e:  # noqa: BLE001 - nothing that draws a window, or no display: the normal browser does the job as well
         log.warning("No native window (%s), using the browser", e)
         server.bridge.window = None
         server.bridge.quit = lambda: setattr(srv, "should_exit", True)
@@ -140,9 +140,11 @@ def _here() -> None:
 
 
 def _window(url: str, server, selftest: str | None) -> int:
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
+    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--autoplay-policy=no-user-gesture-required")
+    more = prepare()
     import webview
 
-    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
     own_taskbar_button()
     w = webview.create_window("Stemrack", url + ("?selftest=1" if selftest else ""), width=1440, height=900, min_size=(1040, 640), background_color="#2a3238",
                               text_select=False, **place(1440, 900))
@@ -153,7 +155,9 @@ def _window(url: str, server, selftest: str | None) -> int:
     w.events.shown += _here
     if sys.platform == "win32":
         w.events.before_show += lambda: paint_title(w.native.Handle.ToInt64())
-    webview.start(private_mode=False, storage_path=str(data_dir() / "window"), icon=str(ICON) if ICON.exists() else None)
+    elif sys.platform == "darwin":
+        w.events.before_show += lambda: blend_title(w.native)
+    webview.start(private_mode=False, storage_path=str(data_dir() / "window"), icon=str(ICON) if ICON.exists() else None, **more)
     return 0
 
 

@@ -274,7 +274,7 @@ def fullscreen(on: bool = Body(..., embed=True)):
 
 @app.post("/api/quit")
 def quit_program():
-    """install.ps1 asks for this before it replaces anything."""
+    """The installer asks for this before it replaces anything."""
     if not bridge.quit:
         raise HTTPException(501, "Close it by hand.")
     threading.Timer(0.2, bridge.quit).start()

@@ -1,11 +1,11 @@
 """Keeps Stemrack up to date from GitHub.
 
 When the program starts it asks GitHub for the newest tested version. That is the branch "release", which GitHub moves forward by
-itself once all tests have passed on Windows. If there is one, the program closes before its window opens, this module runs as a
+itself once all tests have passed on Windows, macOS and Linux. If there is one, the program closes before its window opens, this module runs as a
 program of its own (`python -m stemrack.updates`), shows a small window, installs the version and starts Stemrack again. Nothing is
 replaced while it is in use. The button in Settings does the same by hand.
 
-A folder made by install.ps1 is updated from a ZIP and needs no git. A git checkout is updated with git. One with edits or commits
+A folder made by install.ps1 or install.sh is updated from a ZIP and needs no git. A git checkout is updated with git. One with edits or commits
 of your own is left alone by the automatic update. Songs, settings and exports live outside this folder and are never touched.
 
 Only the standard library is imported here, so that packages can be replaced and a broken version can still fetch a better one.
@@ -74,7 +74,7 @@ class GitFolder:
     def check(self, auto: bool = False) -> dict:
         """Ask GitHub and compare. Changes nothing. -> {"available", "new", "blocked"}"""
         if shutil.which(self.git) is None:
-            raise UpdateError("Git is not installed. In PowerShell: winget install Git.Git")
+            raise UpdateError("Git is not installed." + (" In PowerShell: winget install Git.Git" if sys.platform == "win32" else ""))
         here = self._must("Could not read the current branch", "rev-parse", "--abbrev-ref", "HEAD")
         if here not in ("main", self.branch):
             return {"available": False, "new": None, "blocked": f'The branch "{here}" is checked out. Switch to main to update.'}
@@ -111,7 +111,7 @@ class GitFolder:
 
 
 class ZipFolder:
-    """What install.ps1 makes: the files from GitHub and .version, which says what they are."""
+    """What the installers make: the files from GitHub and .version, which says what they are."""
 
     def __init__(self, root: Path = ROOT, site: str = SITE, branch: str = BRANCH):
         self.root, self.site, self.branch = Path(root), site, branch
@@ -205,7 +205,7 @@ def folder(root: Path = ROOT) -> GitFolder | ZipFolder:
 # ---------------------------------------------------------------- packages
 def uv(*args: str, say=None, timeout: int = 3600) -> str | None:
     """Run the uv that lives in this environment. Returns the last error line, or None when it worked."""
-    cache = ROOT / ".uv-cache"                           # as in install.ps1: gigabytes of downloads do not stay behind
+    cache = ROOT / ".uv-cache"                           # as in the installers: gigabytes of downloads do not stay behind
     py = console_python()
     try:
         p = subprocess.Popen([py, "-m", "uv", "pip", *args, "--python", py], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -335,8 +335,23 @@ class Watch(threading.Thread):
 def finish_later(by_hand: bool = False) -> None:
     """Start this module as a program. It waits until the one that calls this is gone."""
     again = [x for x in sys.argv[1:] if x != "--after-update"]
-    subprocess.Popen([window_python(), "-m", "stemrack.updates", "--after", str(os.getpid()), *(["--by-hand"] if by_hand else []), "--", *again],
-                     cwd=str(ROOT), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=NO_WINDOW)
+    _on_its_own([window_python(), "-m", "stemrack.updates", "--after", str(os.getpid()), *(["--by-hand"] if by_hand else []), "--", *again])
+
+
+def _on_its_own(command: list[str]) -> None:
+    """Start a program that goes on when this one, or the terminal it came from, is closed."""
+    subprocess.Popen(command, cwd=str(ROOT), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
+                     creationflags=NO_WINDOW, start_new_session=sys.platform != "win32")
+
+
+def start_program(args: list[str]) -> None:
+    """Start Stemrack. On a Mac as the app it was, so that the Dock knows it."""
+    app = os.environ.get("STEMRACK_APP")                 # set by the app that install.sh makes
+    if app and Path(app).is_dir():
+        keep = [x for k, v in os.environ.items() if k.startswith("STEMRACK_") and k != "STEMRACK_APP" for x in ("--env", f"{k}={v}")]
+        if subprocess.run(["open", "-n", *keep, app, "--args", *args], stdin=subprocess.DEVNULL, capture_output=True).returncode == 0:
+            return
+    _on_its_own([window_python(), str(ROOT / "stemrack.pyw"), *args])
 
 
 def rescue() -> bool:
@@ -462,8 +477,7 @@ def main(argv: list[str] | None = None) -> int:
             notes(error=f"{type(e).__name__}. The details are in update.log.")
         say("Starting Stemrack")
         flag.touch()
-        subprocess.Popen([window_python(), str(ROOT / "stemrack.pyw"), "--after-update", *a.again], cwd=str(ROOT), stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=NO_WINDOW)
+        start_program(["--after-update", *a.again])
         for _ in range(300):                             # the program takes the flag away when its window is there
             if not flag.exists():
                 break
@@ -512,8 +526,9 @@ def splash(state: dict) -> None:
     c.pack()
     colours, tall = ("#de6cbb", "#ca8f2a", "#8b7cee", "#e5644a", "#2f9fdd", "#43ab66"), (0.62, 1, 0.78, 0.46, 0.34, 0.55)
     bars = [c.create_rectangle(0, 0, 0, 0, fill=x, width=0) for x in colours]
-    c.create_text(130 * k, 50 * k, anchor="w", text="Updating Stemrack", fill="#e8eef0", font=("Segoe UI Semibold", 15))
-    line = c.create_text(130 * k, 78 * k, anchor="w", text="", fill="#a3b1b8", font=("Segoe UI", 10))
+    bold, plain = (("Segoe UI Semibold", 15), ("Segoe UI", 10)) if sys.platform == "win32" else (("Helvetica", 17, "bold"), ("Helvetica", 12)) if sys.platform == "darwin" else (("Sans", 14, "bold"), ("Sans", 10))
+    c.create_text(130 * k, 50 * k, anchor="w", text="Updating Stemrack", fill="#e8eef0", font=bold)
+    line = c.create_text(130 * k, 78 * k, anchor="w", text="", fill="#a3b1b8", font=plain)
     began = time.time()
 
     def tick() -> None:
