@@ -152,7 +152,7 @@ def _window(url: str, server, selftest: str | None) -> int:
     import webview
 
     own_taskbar_button()
-    w = webview.create_window("Stemrack", url + ("?selftest=1" if selftest else ""), width=1440, height=900, min_size=(1040, 640), background_color="#2a3238",
+    w = webview.create_window("Stemrack", url + ("?selftest=1" if selftest else ""), min_size=(1000, 600), background_color="#2a3238",
                               text_select=False, **place(1440, 900))
     server.bridge.window = w
     server.bridge.selftest = selftest

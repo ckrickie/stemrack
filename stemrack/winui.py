@@ -10,21 +10,37 @@ ICON = Path(__file__).parent / "web" / {"win32": "icon.ico", "darwin": "icon.icn
 
 
 def place(width: int, height: int) -> dict:
-    """Centred on the main screen without the taskbar, or filling it where it is too small. Left alone, Windows puts every new
-    window a bit lower, until the play button is behind the taskbar."""
+    """Size and position. Centred on the main screen without the taskbar, or filling it where it is too small. Left alone, Windows puts
+    every new window a bit lower, until the play button is behind the taskbar. The others centre it by themselves, but let it hang over."""
     if sys.platform != "win32":
-        return {}
+        free = _free_screen()
+        return {"width": min(width, free[0]), "height": min(height, free[1])} if free else {"width": width, "height": height}
     import ctypes
     from ctypes import wintypes
 
     area, user = wintypes.RECT(), ctypes.windll.user32
+    size = {"width": width, "height": height}
     if not user.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0):          # SPI_GETWORKAREA
-        return {}
+        return size
     scale = user.GetDpiForSystem() / 96                  # sizes as Windows shows them, so after its 125% or 150%
     free_w, free_h = (area.right - area.left) / scale - width, (area.bottom - area.top) / scale - height
     if free_w < 0 or free_h < 0:
-        return {"maximized": True}
-    return {"x": int(area.left / scale + free_w / 2), "y": int(area.top / scale + free_h / 2)}
+        return {**size, "maximized": True}
+    return {**size, "x": int(area.left / scale + free_w / 2), "y": int(area.top / scale + free_h / 2)}
+
+
+def _free_screen() -> tuple[int, int] | None:
+    """Room on the main screen beside menu bar, Dock and panels, without a title bar. After prepare()."""
+    try:
+        if sys.platform == "darwin":
+            from AppKit import NSScreen
+
+            size = NSScreen.mainScreen().visibleFrame().size
+            return int(size.width), int(size.height) - 28
+        area = _keep[0].primaryScreen().availableGeometry()
+        return area.width(), area.height() - 36
+    except Exception:  # noqa: BLE001 - then the window keeps its usual size
+        return None
 
 
 def paint_title(handle: int) -> None:
