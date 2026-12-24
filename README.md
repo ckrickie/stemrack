@@ -7,7 +7,7 @@ timed to the word.
 
 Everything runs on your own computer. No account, no upload, no minutes to count.
 
-![Stemrack playing a song in six stems, then as MIDI, then as karaoke](docs/stemrack-demo.webp)
+![Stemrack playing a song in its stems, then as MIDI, then as karaoke](docs/stemrack-demo.webp)
 
 [Split a song right in your browser](https://studioludwig.de/stemrack/web), without uploading it, [try the stem player](https://studioludwig.de/stemrack) with a demo song, or
 install the program:
@@ -46,7 +46,7 @@ user folder.
 
 ### Stem player and mixer
 
-![Stem player with six stems: every track with its volume, waveform, mute and solo, and the parts of the song with key and BPM on top](docs/stem-player-mixer.png)
+![Stem player with four stems: every track with its volume, waveform, mute and solo, and the parts of the song with key and BPM on top](docs/stem-player-mixer.png)
 
 | | |
 |---|---|
@@ -145,7 +145,8 @@ graphics memory is free again as soon as a song is done. A song takes about 25 M
 The weights of the two models for six tracks come without a clear licence. They are fine for playing around at home; they are not part
 of this repository and nothing here gives you rights to them, least of all for a product you sell. Only download songs you may download.
 
-The song in the pictures, "Slow Train", is made for this project: melody, words, voice and picture.
+The song in the pictures is ["Alive (Doing It Right)"](https://freemusicarchive.org/music/Mise/Alive_Doing_It_Right/MISE_-_Alive_Doing_It_Right_-_Single_-_01_Alive_Doing_It_Right/)
+by Mise Darling, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The night sky behind the lyrics is made for this project.
 
 ## Development
 
