@@ -46,7 +46,7 @@ def songs_dir() -> Path:
 
 
 def music_dir() -> Path:
-    """The user's Music folder. Windows lets people move it (OneDrive, another drive), so ask."""
+    """The user's Music folder. Windows lets people move it (OneDrive, another drive), and on Linux its name depends on the language, so ask."""
     if sys.platform == "win32":
         class GUID(ctypes.Structure):
             _fields_ = [("a", ctypes.c_ulong), ("b", ctypes.c_ushort), ("c", ctypes.c_ushort), ("d", ctypes.c_ubyte * 8)]
@@ -60,6 +60,14 @@ def music_dir() -> Path:
                 ctypes.windll.ole32.CoTaskMemFree(out)
                 return found
         except (AttributeError, OSError):
+            pass
+    elif sys.platform != "darwin":
+        try:
+            dirs = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "user-dirs.dirs"
+            m = re.search(r'^XDG_MUSIC_DIR="(.+)"', dirs.read_text(encoding="utf-8"), re.M)
+            if m and (found := Path(m[1].replace("$HOME", str(Path.home())))) not in (Path.home(), Path(f"{Path.home()}/")):
+                return found
+        except OSError:
             pass
     return Path.home() / "Music"
 

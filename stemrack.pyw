@@ -25,12 +25,23 @@ def crashed():
         fixed = "--after-update" not in sys.argv and updates.rescue()
     except Exception:
         pass
-    if not fixed and sys.platform == "win32":
-        import ctypes
+    if not fixed:
+        what = f"{text.strip().splitlines()[-1]}\n\nRun the install command from github.com/ckrickie/stemrack once more. It repairs the program and keeps your songs."
+        if sys.platform == "win32":
+            import ctypes
 
-        why = text.strip().splitlines()[-1]
-        ctypes.windll.user32.MessageBoxW(None, f"Stemrack could not start.\n\n{why}\n\nRun the install command from github.com/ckrickie/stemrack once more. "
-                                               "It repairs the program and keeps your songs.", "Stemrack", 0x10)
+            ctypes.windll.user32.MessageBoxW(None, f"Stemrack could not start.\n\n{what}", "Stemrack", 0x10)
+        else:
+            import shutil
+            import subprocess
+
+            print(text, file=sys.stderr)
+            if sys.platform == "darwin":                 # the text goes in as an argument, so nothing in it can be a command
+                command = ["osascript", "-e", "on run a", "-e", "display alert \"Stemrack could not start\" message (item 1 of a) as critical", "-e", "end run", what]
+            else:
+                command = ["zenity", "--error", "--no-markup", "--width=460", "--title=Stemrack", f"--text=Stemrack could not start.\n\n{what}"]
+            if shutil.which(command[0]):
+                subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 1
 
 

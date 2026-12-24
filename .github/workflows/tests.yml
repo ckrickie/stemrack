@@ -89,6 +89,77 @@ jobs:
             C:\Users\runneradmin\stemrack\e2e\Export*\**\*.mid
           if-no-files-found: ignore
 
+  # The same on macOS and Linux. The Mac has an Apple chip, as Stemrack needs one there.
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      STEMRACK_SOURCE: http://127.0.0.1:8123/ckrickie/stemrack
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false }
+      - name: A screen and a sound card
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq xvfb pulseaudio imagemagick > /dev/null
+          LINE=$(sed -n "s/.*On this system:  sudo apt install \([^']*\)'.*/\1/p" install.sh)      # what the installer tells people with a small system
+          sudo apt-get install -yqq $LINE > /dev/null
+          Xvfb :99 -screen 0 1920x1080x24 > /dev/null 2>&1 &
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - name: Install with one line
+        run: |
+          cd ~
+          nohup python3 "$GITHUB_WORKSPACE/tests/fakehub.py" 8123 > hub.log 2>&1 &
+          sleep 3
+          curl -fsSL "$STEMRACK_SOURCE/raw/release/install.sh" | sh
+          for i in $(seq 1 60); do curl -fs -m 2 http://127.0.0.1:47630/api/state > state.json && grep -q '"native":true' state.json && break; sleep 1; done
+          python3 -c "import json, os; s = json.load(open('state.json')); print(s['version'], s['commit'], s['device']); assert s['native'] and s['commit'].startswith(os.environ['GITHUB_SHA'][:7])"
+          curl -fs -X POST http://127.0.0.1:47630/api/quit
+          sleep 5
+          if pgrep -fl stemrack.pyw; then echo 'It does not close.'; exit 1; fi
+          echo 'ok    installed, open and closed'
+      - name: Disk space it takes
+        run: du -sh ~/stemrack/.venv ~/stemrack/stemrack ~/.cache ~/.unblend ~/.local/share/uv 2> /dev/null || true
+      - name: Unit tests
+        run: |
+          cd ~/stemrack
+          .venv/bin/python -m uv pip install --python .venv/bin/python pytest httpx
+          .venv/bin/python -m pytest tests -q
+      - name: Split, analyse, MIDI, export
+        run: cd ~/stemrack && .venv/bin/python tests/endtoend.py e2e
+      - name: The window, and an update by itself
+        run: cd ~/stemrack && bash tests/window.sh
+      - name: The same line again repairs it
+        run: |
+          cd ~
+          rm stemrack/stemrack/server.py
+          curl -fsSL "$STEMRACK_SOURCE/raw/release/install.sh" | sh
+          for i in $(seq 1 60); do curl -fs -m 2 http://127.0.0.1:47630/api/state > state.json && grep -q '"native":true' state.json && break; sleep 1; done
+          grep -q '"version":"9.9.9"' state.json || { echo 'It does not start after the repair.'; exit 1; }
+          echo 'ok    repaired and open'
+          git clone -q "$GITHUB_WORKSPACE" dev
+          curl -fsSL "$STEMRACK_SOURCE/raw/release/install.sh" | STEMRACK_DIR=~/dev sh -s -- --no-start --no-models
+          [ -d dev/.git ] && ! curl -fs -m 2 http://127.0.0.1:47630/api/ping || { echo 'The installer did not close Stemrack.'; exit 1; }
+          echo 'ok    closes Stemrack and uses a git checkout as it is'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            ~/stemrack/shots
+            ~/stemrack/e2e/home*/*.log
+          if-no-files-found: ignore
+
   # The karaoke add-on as people get it: Stemrack from the one line, then Install, a song by ear, and the video.
   karaoke:
     runs-on: windows-latest
@@ -126,7 +197,7 @@ jobs:
 
   # Installed copies update themselves to this branch, so it only moves when everything above has passed.
   release:
-    needs: [quick, windows, karaoke]
+    needs: [quick, windows, unix, karaoke]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -138,14 +209,19 @@ jobs:
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/release" -f sha="$GITHUB_SHA" --silent ||
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/release -f sha="$GITHUB_SHA" --silent
 
-  # Runs by hand, or with [public] in the commit message: the line from the README on a clean machine, from the real GitHub.
+  # Runs by hand, or with [public] in the commit message: the lines from the README on clean machines, from the real GitHub.
   public:
     needs: [release]
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[public]')) }}
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - shell: powershell
+      - if: runner.os == 'Windows'
+        shell: powershell
         run: |
           irm https://github.com/ckrickie/stemrack/raw/release/install.ps1 | iex
           foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; if ($s.native) { break } } catch { }; Start-Sleep 1 }
@@ -154,6 +230,21 @@ jobs:
           $u = irm -Method Post http://127.0.0.1:47630/api/update
           $u.message
           if ($u.restart -or $u.message -notlike '*newest version*') { throw 'The update check gives a strange answer.' }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq xvfb $(curl -fsSL https://github.com/ckrickie/stemrack/raw/release/install.sh | sed -n "s/.*On this system:  sudo apt install \([^']*\)'.*/\1/p") > /dev/null
+          Xvfb :99 -screen 0 1920x1080x24 > /dev/null 2>&1 &
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cd ~
+          curl -fsSL https://github.com/ckrickie/stemrack/raw/release/install.sh | sh
+          for i in $(seq 1 60); do curl -fs -m 2 http://127.0.0.1:47630/api/state > state.json && grep -q '"native":true' state.json && break; sleep 1; done
+          python3 -c "import json; s = json.load(open('state.json')); assert s['native']; print('ok    installed and open:', s['version'], s['commit'], s['device'])"
+          curl -fs -X POST http://127.0.0.1:47630/api/update | tee update.json
+          grep -q 'newest version' update.json || { echo 'The update check gives a strange answer.'; exit 1; }
 
   # The test machines have no graphics card, so this only shows that the NVIDIA build installs and loads.
   # Runs by hand, or with [nvidia] in the commit message.

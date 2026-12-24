@@ -1,4 +1,4 @@
-"""Downloads that also work on PCs with old certificates.
+"""Downloads that also work on computers with old certificates.
 
 Windows keeps root certificates that ran out years ago and gets new ones only when a program of its own asks for them. Python takes that
 list as it is. For a server with a Let's Encrypt certificate it can then end at an expired root and call the server expired. Mozilla's

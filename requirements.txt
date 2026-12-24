@@ -1,4 +1,4 @@
-# uv pip install -r requirements.txt --torch-backend=auto     (install.ps1 does this)
+# uv pip install -r requirements.txt --torch-backend=auto     (install.ps1 and install.sh do this)
 # Sound models
 unblend==1.0.2          # exactly this one: separate.py loads SCNet through its importer, which is not a public part
 beat-this>=1.1,<2
@@ -22,5 +22,6 @@ fastapi>=0.115
 uvicorn>=0.30
 python-multipart>=0.0.9
 pywebview>=5.3
+pywebview[pyside6]>=5.3 ; sys_platform == "linux"      # Windows and macOS bring what draws the window, Linux does not
 # The update button installs packages with this
 uv

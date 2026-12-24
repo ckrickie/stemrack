@@ -3,7 +3,7 @@
   "name": "Karaoke",
   "version": "1.0.0",
   "tab": "Karaoke",
-  "about": "Turns any song into karaoke: finds the lyrics or writes them down, times every word on the vocal stem and plays them on the video without the singer. Free, and everything runs on this PC.",
+  "about": "Turns any song into karaoke: finds the lyrics or writes them down, times every word on the vocal stem and plays them on the video without the singer. Free, and everything runs on this computer.",
   "download": "2.1 GB",
   "actions": ["karaoke", "karaoke-video"]
 }

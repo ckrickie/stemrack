@@ -54,8 +54,8 @@ export class Home {
     requestAnimationFrame(() => this.draw());
   }
 
-  draw() {
-    for (const s of this.app.state.songs) { const c = this.el.querySelector(`[data-id="${s.id}"] canvas`); if (c) arrangement(c, s.strip); }
+  draw() {                                               // the window can change its size before the first answer is here
+    for (const s of this.app.state?.songs || []) { const c = this.el.querySelector(`[data-id="${s.id}"] canvas`); if (c) arrangement(c, s.strip); }
   }
 
   row(s, job) {
