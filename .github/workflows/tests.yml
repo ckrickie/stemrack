@@ -209,14 +209,19 @@ jobs:
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/release" -f sha="$GITHUB_SHA" --silent ||
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/release -f sha="$GITHUB_SHA" --silent
 
-  # Runs by hand, or with [public] in the commit message: the line from the README on a clean machine, from the real GitHub.
+  # Runs by hand, or with [public] in the commit message: the lines from the README on clean machines, from the real GitHub.
   public:
     needs: [release]
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[public]')) }}
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - shell: powershell
+      - if: runner.os == 'Windows'
+        shell: powershell
         run: |
           irm https://github.com/ckrickie/stemrack/raw/release/install.ps1 | iex
           foreach ($i in 1..60) { try { $s = irm http://127.0.0.1:47630/api/state; if ($s.native) { break } } catch { }; Start-Sleep 1 }
@@ -225,6 +230,21 @@ jobs:
           $u = irm -Method Post http://127.0.0.1:47630/api/update
           $u.message
           if ($u.restart -or $u.message -notlike '*newest version*') { throw 'The update check gives a strange answer.' }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq xvfb $(curl -fsSL https://github.com/ckrickie/stemrack/raw/release/install.sh | sed -n "s/.*On this system:  sudo apt install \([^']*\)'.*/\1/p") > /dev/null
+          Xvfb :99 -screen 0 1920x1080x24 > /dev/null 2>&1 &
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cd ~
+          curl -fsSL https://github.com/ckrickie/stemrack/raw/release/install.sh | sh
+          for i in $(seq 1 60); do curl -fs -m 2 http://127.0.0.1:47630/api/state > state.json && grep -q '"native":true' state.json && break; sleep 1; done
+          python3 -c "import json; s = json.load(open('state.json')); assert s['native']; print('ok    installed and open:', s['version'], s['commit'], s['device'])"
+          curl -fs -X POST http://127.0.0.1:47630/api/update | tee update.json
+          grep -q 'newest version' update.json || { echo 'The update check gives a strange answer.'; exit 1; }
 
   # The test machines have no graphics card, so this only shows that the NVIDIA build installs and loads.
   # Runs by hand, or with [nvidia] in the commit message.

@@ -9,8 +9,8 @@ Everything runs on your own computer. No account, no upload, no minutes to count
 
 ![Stemrack playing a song in its stems, then as MIDI, then as karaoke](docs/stemrack-demo.webp)
 
-[Split a song right in your browser](https://studioludwig.de/stemrack/web), without uploading it, [try the stem player](https://studioludwig.de/stemrack) with a demo song, or
-install the program:
+[Split a song right in your browser](https://studioludwig.de/stemrack/web), without uploading it, [try the stem
+player](https://studioludwig.de/stemrack) with a demo song, or install the program:
 
 ## Install
 
@@ -26,8 +26,8 @@ irm https://github.com/ckrickie/stemrack/raw/release/install.ps1 | iex
 curl -fsSL https://github.com/ckrickie/stemrack/raw/release/install.sh | sh
 ```
 
-**Android, iPhone and Intel Macs.** Use [the version in the browser](https://studioludwig.de/stemrack/web). It can be installed as an
-app: on Android with *Install as an app* on the page, on an iPhone with *Share > Add to Home Screen*.
+**Android, iPhone and Intel Macs.** Use [the version in the browser](https://studioludwig.de/stemrack/web). On a phone, put it on the
+home screen: in the menu of Chrome on Android, with *Share > Add to Home Screen* on an iPhone.
 
 The installers need no administrator rights, no git and no Python. They pick the PyTorch build that works with your graphics card,
 download the sound models, put Stemrack next to your other apps and open it. With an NVIDIA card it takes about 5 GB of disk space (8 GB
