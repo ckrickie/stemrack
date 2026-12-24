@@ -64,6 +64,9 @@ def prepare() -> dict:
             os.environ.setdefault("QT_QPA_PLATFORM", "wayland;xcb")
         if _no_sandbox():
             os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+        lacks = missing()
+        if lacks:                                        # Qt would end the whole program over it, not just the window
+            raise ImportError(f"{lacks} is missing")
         from qtpy import QtWebEngineWidgets  # noqa: F401 - has to come before the application
         from qtpy.QtGui import QGuiApplication, QIcon
         from qtpy.QtWidgets import QApplication
@@ -76,6 +79,26 @@ def prepare() -> dict:
 
 
 _keep: list = []
+
+
+def missing() -> str | None:
+    """Linux: which system library the window lacks, if any. install.sh asks, too: python -m stemrack.winui"""
+    import ctypes
+
+    try:
+        import PySide6
+        from PySide6 import QtWebEngineWidgets  # noqa: F401 - loads everything that Chromium needs
+    except ImportError as e:
+        return str(e).split(":")[0]
+    here, why = Path(PySide6.__path__[0]) / "Qt" / "plugins" / "platforms", ""
+    for system in [*(["wayland"] if os.environ.get("WAYLAND_DISPLAY") else []), "xcb"]:
+        for plugin in sorted(here.glob(f"libq{system}*.so")):
+            try:
+                ctypes.CDLL(str(plugin))
+                return None
+            except OSError as e:
+                why = why or str(e).split(":")[0]
+    return why or "the X11 plugin of Qt"
 
 
 def _no_sandbox() -> bool:
@@ -96,3 +119,7 @@ def blend_title(window) -> None:
         window.setBackgroundColor_(NSColor.colorWithSRGBRed_green_blue_alpha_(0x34 / 255, 0x3F / 255, 0x46 / 255, 1))
     except Exception:  # noqa: BLE001 - only looks
         pass
+
+
+if __name__ == "__main__":
+    print(missing() or "")

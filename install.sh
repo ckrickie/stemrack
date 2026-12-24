@@ -107,16 +107,7 @@ get_packages() {
 # Desktops have what the window needs, small systems may not. Stemrack then opens in the browser, which works as well.
 check_window() {
     [ "$SYSTEM" = Linux ] || return 0
-    MISSING=$("$PY" - << 'EOF'
-import ctypes, pathlib, sys
-try:
-    from PySide6 import QtWebEngineWidgets  # noqa: F401
-    import PySide6
-    ctypes.CDLL(str(next(pathlib.Path(PySide6.__path__[0]).rglob("libqxcb.so"))))
-except (ImportError, OSError, StopIteration) as e:
-    print(str(e).split(":")[0])
-EOF
-    )
+    MISSING=$("$PY" -m stemrack.winui 2> /dev/null)
     [ -z "$MISSING" ] && return 0
     say "The window needs a system package that is not here ($MISSING). Until you install it, Stemrack opens in your browser."
     if command -v apt-get > /dev/null; then echo 'On this system:  sudo apt install libxcb-cursor0 libnss3 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1'
