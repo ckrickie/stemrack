@@ -9,7 +9,8 @@ Everything runs on your own PC. No account, no upload, no minutes to count.
 
 ![Stemrack playing a song in six stems, then as MIDI, then as karaoke](docs/stemrack-demo.webp)
 
-[Try the stem player in your browser](https://studioludwig.de/stemrack) with a demo song, or install it:
+[Split a song right in your browser](https://studioludwig.de/stemrack/web), without uploading it, [try the stem player](https://studioludwig.de/stemrack) with a demo song, or
+install the program:
 
 ## Install (Windows 10 or 11)
 
