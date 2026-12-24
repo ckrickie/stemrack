@@ -109,7 +109,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -yqq xvfb pulseaudio imagemagick libxcb-cursor0 > /dev/null
+          sudo apt-get install -yqq xvfb pulseaudio imagemagick > /dev/null
+          LINE=$(sed -n "s/.*On this system:  sudo apt install \([^']*\)'.*/\1/p" install.sh)      # what the installer tells people with a small system
+          sudo apt-get install -yqq $LINE > /dev/null
           Xvfb :99 -screen 0 1920x1080x24 > /dev/null 2>&1 &
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink
