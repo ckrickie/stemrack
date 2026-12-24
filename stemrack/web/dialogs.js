@@ -80,7 +80,7 @@ export function settingsDialog(app) {
       h('p', {}, `${runs} ${takes(app, 'four', 240) ? `A 4-minute song takes ${takes(app, 'four', 240)}${takes(app, 'best', 240) ? `, in best quality ${takes(app, 'best', 240)}` : ''}. ` : ''}Automatic picks ${QUALITY[gpu ? 'best' : 'four']} here.`)),
     h('div.field', {}, h('span.cap', {}, 'MIDI'), radio('midi', settings.midi_engine, [['auto', 'Automatic'], ['quick', 'Quick'], ['accurate', 'Accurate']], v => save({ midi_engine: v })),
       h('p', {}, gpu ? 'Accurate finds more notes and is fast on your card, so Automatic uses it for everything.' : 'Accurate finds more notes but is slow without an NVIDIA card. Automatic uses it for vocals and bass, where it matters most, and Quick for the chords.')),
-    h('div.field', {}, h('span.cap', {}, 'Add-ons'), h('div.line', {}, h('button', { type: 'button', onclick: () => addonsDialog(app) }, app.state.addons.some(a => a.installed) ? 'Manage add-ons' : `Get ${app.state.addons.map(a => a.name).join(', ')}`), h('p', {}, 'Bigger extras. They stay off this PC until you install them.'))),
+    h('div.field', {}, h('span.cap', {}, 'Add-ons'), h('div.line', {}, h('button', { type: 'button', onclick: () => addonsDialog(app) }, app.state.addons.some(a => a.installed) ? 'Manage add-ons' : `Get ${app.state.addons.map(a => a.name).join(', ')}`), h('p', {}, 'Bigger extras. They stay off this computer until you install them.'))),
     h('div.field', {}, h('span.cap', {}, 'Updates'), h('label.check', {}, auto, h('span', {}, 'Install new versions automatically when Stemrack starts')), h('div.line', {}, update, h('button', { type: 'button', onclick: () => api('POST', '/open', { what: 'log' }).catch(e => toast(e.message)) }, 'Open log'), h('button', { type: 'button', onclick: keysDialog }, 'Keyboard shortcuts')), note),
   ], main);
 }
@@ -117,7 +117,7 @@ export function againDialog(app) {
   const { song } = app.page, others = Object.keys(QUALITY).filter(q => q !== song.quality);
   let to = others.includes('best') ? 'best' : others[0];
   const about = { four: 'Vocals, drums, bass and everything else in one track.', fast: 'Guitar and piano as well, but less accurate, and the two often end up in each other\'s track.', best: 'Guitar and piano as well, and the cleanest of all.' };
-  const says = h('p'), tell = () => { const time = takes(app, to, song.info.seconds); says.textContent = about[to] + (time ? ` It takes ${time} on this PC.` : ''); };
+  const says = h('p'), tell = () => { const time = takes(app, to, song.info.seconds); says.textContent = about[to] + (time ? ` It takes ${time} on this computer.` : ''); };
   tell();
   show('Split again', [h('p', {}, `This song was split into ${QUALITY[song.quality] || QUALITY.fast}.`), radio('again', to, others.map(q => [q, QUALITY[q]]), q => { to = q; tell(); }), says, h('p', {}, 'The MIDI has to be made again afterwards.')],
     { label: 'Split again', async run() { await api('POST', `/songs/${song.id}/split`, { quality: to }); box.close(); await app.poll(); } });

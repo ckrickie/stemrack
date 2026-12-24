@@ -110,7 +110,7 @@ check_window() {
     MISSING=$("$PY" -m stemrack.winui 2> /dev/null)
     [ -z "$MISSING" ] && return 0
     say "The window needs system packages that are not here ($MISSING). Until you install them, Stemrack opens in your browser."
-    if command -v apt-get > /dev/null; then echo 'On this system:  sudo apt install libegl1 libgl1 libgbm1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1'
+    if command -v apt-get > /dev/null; then echo 'On this system:  sudo apt install libegl1 libgl1 libgbm1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xfixes0 libxcb-xkb1 libxfixes3 libdbus-1-3 libfontconfig1'
     elif command -v dnf > /dev/null; then echo 'On this system:  sudo dnf install mesa-libEGL mesa-libgbm nss libXcomposite libXdamage libXrandr libXtst libxkbfile libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil'
     elif command -v pacman > /dev/null; then echo 'On this system:  sudo pacman -S --needed libglvnd mesa nss libxcomposite libxdamage libxrandr libxtst libxkbfile libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil'; fi
 }

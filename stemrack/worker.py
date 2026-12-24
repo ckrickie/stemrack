@@ -215,7 +215,7 @@ def explain(e: BaseException) -> str:
     if "out of memory" in text:
         return "The graphics card ran out of memory. Close games and other programs, or choose 4 tracks in Settings."
     if "certificate" in text and "ssl" in text:
-        return "A model could not be downloaded because this PC does not trust the server's certificate. Check for updates in Settings, then try again."
+        return "A model could not be downloaded because this computer does not trust the server's certificate. Check for updates in Settings, then try again."
     if any(w in text for w in ("connection", "resolve", "timed out", "urlopen", "http error", "offline", "getaddrinfo")):
         return "A model could not be downloaded. Check your internet and try again."
     return f"Something went wrong: {type(e).__name__}. The details are in the log (Settings, Open log)."
