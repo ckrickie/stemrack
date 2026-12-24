@@ -22,13 +22,22 @@ PORT = 47630
 log = logging.getLogger("stemrack")
 
 
+def _take(s: socket.socket, port: int) -> bool:
+    """Is this port free? macOS and Linux call it taken for a minute after a program closed, unless asked this way. On Windows the same
+    option would allow two programs on one port."""
+    if sys.platform != "win32":
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+
+
 def _is_ours(port: int) -> bool:
     with socket.socket() as s:                           # a free port is told apart at once, while Windows needs two seconds to refuse a connection
-        try:
-            s.bind(("127.0.0.1", port))
+        if _take(s, port):
             return False
-        except OSError:
-            pass
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=1.5) as r:
             return json.load(r).get("app") == "stemrack"
@@ -39,11 +48,8 @@ def _is_ours(port: int) -> bool:
 def _free(port: int) -> int:
     for p in (port, 0):
         with socket.socket() as s:
-            try:
-                s.bind(("127.0.0.1", p))
+            if _take(s, p):
                 return s.getsockname()[1]
-            except OSError:
-                continue
     raise RuntimeError("No free port")
 
 

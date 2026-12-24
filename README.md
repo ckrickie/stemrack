@@ -1,36 +1,46 @@
-# Stemrack: free stem player and stem splitter for Windows
+# Stemrack: free stem player and stem splitter for Windows, macOS and Linux
 
 Stemrack is an open-source **stem player** that splits any song into its tracks: vocals, drums, bass and the rest, or six with guitar
 and piano on their own. Paste a YouTube link or drop an MP3, then play, mute, solo and mix every stem on its own. It finds the **key
 and BPM** of every part of the song, turns the stems into **MIDI** laid out like an FL Studio project, and makes **karaoke** with lyrics
 timed to the word.
 
-Everything runs on your own PC. No account, no upload, no minutes to count.
+Everything runs on your own computer. No account, no upload, no minutes to count.
 
 ![Stemrack playing a song in six stems, then as MIDI, then as karaoke](docs/stemrack-demo.webp)
 
 [Split a song right in your browser](https://studioludwig.de/stemrack/web), without uploading it, [try the stem player](https://studioludwig.de/stemrack) with a demo song, or
 install the program:
 
-## Install (Windows 10 or 11)
+## Install
 
-Paste this line into PowerShell:
+**Windows 10 or 11.** Paste this line into PowerShell:
 
 ```powershell
 irm https://github.com/ckrickie/stemrack/raw/release/install.ps1 | iex
 ```
 
-It needs no administrator rights, no git and no Python. It picks the PyTorch build that works with your graphics card (NVIDIA or
-processor), downloads the sound models, puts a shortcut on the desktop and opens Stemrack. With an NVIDIA card it takes about 5 GB of
-disk space (8 GB while installing), without one about 1.5 GB (3 GB while installing).
+**macOS 14 or newer, on a Mac with an Apple chip, and Linux.** Paste this line into the terminal:
+
+```sh
+curl -fsSL https://github.com/ckrickie/stemrack/raw/release/install.sh | sh
+```
+
+**Android, iPhone and Intel Macs.** Use [the version in the browser](https://studioludwig.de/stemrack/web). It can be installed as an
+app: on Android with *Install as an app* on the page, on an iPhone with *Share > Add to Home Screen*.
+
+The installers need no administrator rights, no git and no Python. They pick the PyTorch build that works with your graphics card,
+download the sound models, put Stemrack next to your other apps and open it. With an NVIDIA card it takes about 5 GB of disk space (8 GB
+while installing), without one about 1.5 GB, on Linux 2.5 GB (3 to 4 GB while installing).
 
 **Updates come by themselves.** When Stemrack starts, it asks GitHub for a new version, installs it and opens. If one comes out while
 it is open, *Update ready* shows up at the top. Settings has a switch and a button for it. The YouTube downloader is renewed once a day.
 
 Something broken? Paste the same line again. It repairs the program and keeps your songs.
 
-To remove it, delete the folder `%USERPROFILE%\stemrack` and the shortcuts. Songs are in `%LOCALAPPDATA%\Stemrack`, the models in
-`.unblend` and `.cache` in your user folder.
+To remove it, delete the folder `stemrack` in your user folder and the shortcut or app. Songs are in `%LOCALAPPDATA%\Stemrack` on Windows,
+`~/Library/Application Support/Stemrack` on a Mac and `~/.local/share/stemrack` on Linux, the models in `.unblend` and `.cache` in your
+user folder.
 
 ## What it does
 
@@ -40,7 +50,7 @@ To remove it, delete the folder `%USERPROFILE%\stemrack` and the shortcuts. Song
 
 | | |
 |---|---|
-| **Add a song** | Paste a link anywhere (Ctrl+V), drop files, or *Choose file*. Several files queue up. |
+| **Add a song** | Paste a link anywhere (Ctrl+V, on a Mac Cmd+V), drop files, or *Choose file*. Several files queue up. |
 | **4 or 6 tracks** | *4 tracks* is quick and accurate. *6 tracks, experimental* adds guitar and piano just as quickly, but is less accurate. *6 tracks, best quality* is the cleanest and wants an NVIDIA card. Choose in *Settings*, or for one song with *Split again* above its tracks. |
 | **Mix** | The header of a track is its fader and its meter: drag it sideways. The waveform grows and shrinks with it. *M* mutes, *S* solos. |
 | **Remove the vocals** | Mute *Vocals* for an instrumental, solo it for an acapella. *Export* saves what you hear as one file (WAV, FLAC or MP3), and every stem as its own. |
@@ -87,17 +97,17 @@ in karaoke. Press **?** for the list.
 
 ## Questions
 
-**Is Stemrack free?** Yes. Your own PC does the work, so there are no servers to pay for.
+**Is Stemrack free?** Yes. Your own computer does the work, so there are no servers to pay for.
 
 **Do I need an NVIDIA card?** No. Without one, two processor cores split a 4-minute song into 4 tracks in about 70 seconds. *6 tracks,
 best quality* sounds cleaner, but takes far longer without a card.
 
 **Is it an alternative to LALAL.AI, Moises or Fadr?** For splitting, practising, key, BPM and MIDI at home, yes. They run on servers:
-nothing to install, and they work on a phone. Stemrack runs on Windows, costs nothing and keeps your files on your PC.
+nothing to install, and more models to choose from. Stemrack costs nothing and keeps your files on your computer.
 
 **Can I use the stems in my own music?** Splitting a song does not give you rights to it. For anything you publish, ask whoever owns it.
 
-**Mac or Linux?** The program runs on Linux for development. There is no installer for either yet.
+**Does it run on an Intel Mac?** No. PyTorch, which runs the models, has dropped them. The version in the browser works there.
 
 ## What it does well and what not
 
@@ -130,7 +140,7 @@ nothing to install, and they work on a phone. Stemrack runs on Windows, costs no
 | Lyrics timing (add-on) | [wav2vec2 for speech sounds](https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft), own aligner in `align.py` | Apache-2.0 |
 
 The app is a small local server (`127.0.0.1` only) with a web page in its own window. Heavy work runs in a separate process, so
-graphics memory is free again as soon as a song is done. Songs live in `%LOCALAPPDATA%\Stemrack`, about 25 MB per minute of music.
+graphics memory is free again as soon as a song is done. A song takes about 25 MB of disk space per minute.
 
 The weights of the two models for six tracks come without a clear licence. They are fine for playing around at home; they are not part
 of this repository and nothing here gives you rights to them, least of all for a product you sell. Only download songs you may download.
@@ -149,7 +159,9 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1      # makes .venv in thi
 .venv\Scripts\python tests\karaoke.py           # the karaoke add-on, in a running Stemrack
 ```
 
-Push to `main`. GitHub then installs that commit on clean Windows machines with the line above, runs all tests and the real window,
+On macOS and Linux it is `sh install.sh`, `.venv/bin/python` and forward slashes.
+
+Push to `main`. GitHub then installs that commit on clean Windows, Mac and Linux machines with the lines above, runs all tests and the real window,
 installs the karaoke add-on, and lets Stemrack update itself to a newer version. Only when all of that has passed does the branch
 `release` move to it, and only `release` reaches installed copies. A checkout with edits or commits of its own does not update by itself.
 

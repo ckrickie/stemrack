@@ -196,9 +196,14 @@ main() {
         shift
     done
     SITE=${STEMRACK_SOURCE:-https://github.com/ckrickie/stemrack}
-    DIR=${STEMRACK_DIR:-$HOME/stemrack}
     check_computer
-    get_program
+    if [ "${0##*/}" = install.sh ] && [ -f "$(dirname "$0")/stemrack/app.py" ]; then      # run as a file: sets up the folder it is in
+        DIR=$(dirname "$0")
+        close_program
+    else
+        DIR=${STEMRACK_DIR:-$HOME/stemrack}
+        get_program
+    fi
     cd "$DIR" || stop "Could not open $DIR"
     DIR=$(pwd)
     PY=$DIR/.venv/bin/python
